@@ -1,6 +1,22 @@
 # CampusOS project status
 
-**Phases 1â€“2 approved. Phase 3 implemented and verified on PostgreSQL 18.7 Â· awaiting review Â· 16 December 2026.**
+**Phases 1–3 approved. Phase 4 implemented and verified · awaiting review · 16 December 2026.**
+
+## Phase 4 delivery
+
+The browser signs in to Keycloak through Spring Security's confidential OIDC client. The application rotates the session ID at login, keeps tokens server-side, and accepts a Secure, HttpOnly, SameSite=Lax session cookie scoped to /api. CSRF protects institution selection and logout. The switcher lists active memberships for the verified issuer and subject. The workspace rechecks membership, binds the selected tenant transaction-locally, and reads its campuses under PostgreSQL RLS.
+
+| Verification | Observed outcome |
+|---|---|
+| Browser login and session | Real Keycloak callback succeeded. Session ID changed, cookie attributes matched, and replaying the old cookie after logout received 401. |
+| Tenant switching | Alder and Birch returned their own campuses. Cedar was absent from the picker and a direct switch was denied. Stale selections and workspace headers received 409. Revoking membership during a live session blocked its next workspace request. |
+| CSRF | Missing and invalid tokens on switching received 403 and left the selection unchanged. Logout without a token also received 403. |
+| Account lifecycle | The privileged realm fixture reached OTP enrollment before an application session was granted. A fictional user reset its password through the local mailbox and signed in again. With no CampusOS profile, its account request received 403. |
+| Database and builds | Flyway V6 installed the restricted membership lookup. PostgreSQL verification passed all 9 Java tests, including disabled identity, issuer mismatch, expired membership and suspended institution checks. The TypeScript/Vite production build passed. |
+
+The [setup and test commands](README.md) cover the opt-in fictional fixtures and the seven browser smoke tests. Local development uses a single API instance with a 30-minute idle timeout. Restarting it ends its sessions. Keycloak uses a disposable development store and password recovery stays in the loopback mailbox. Deployment with external HTTPS, shared sessions and institutional mail remains future work.
+
+**Review boundary.** Phase 5 organization and role management awaits approval.
 
 ## Phase 3 delivery
 
@@ -15,7 +31,7 @@ Applied the [five Flyway migrations](backend/src/main/resources/db/migration) to
 | Query plan | Seeded 4,000 synthetic resources and analyzed a ten-row campus/type lookup as the tenant-scoped runtime login. PostgreSQL selected an index-only scan on resource_search. The verification profile captures the actual plan in `.local/evidence/phase3-resource-plan.json`. |
 | Regression | Maven verification with PostgreSQL passed all 8 tests with zero skips. The existing three browser smoke tests passed against the migrated stack. PostgreSQL, API and web passed Compose health checks. |
 
-**Review boundary.** RLS assumes a trusted caller has already established the permitted tenant. Principal-to-membership validation and application sessions start in Phase 4 after review. The booking race exercised SQL transactions. HTTP 409 handling, atomic workflow/audit/outbox commands and the full API load test belong to Phase 7 and later verification. The plan above describes one seeded query, not an API latency benchmark.
+**Review boundary.** RLS assumes a trusted caller has already established the permitted tenant. Phase 4 adds principal-to-membership validation and application sessions. The booking race exercised SQL transactions. HTTP 409 handling, atomic workflow/audit/outbox commands and the full API load test belong to Phase 7 and later verification. The plan above describes one seeded query, not an API latency benchmark.
 
 ## Phase 2 delivery
 

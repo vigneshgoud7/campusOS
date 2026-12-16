@@ -9,11 +9,12 @@ Use Docker Desktop with the Linux engine and Compose v2. Run these commands from
 ```powershell
 ./infrastructure/init-local.ps1
 docker compose up -d --build --wait
+docker compose run --rm local-fixtures
 ```
 
 Open [CampusOS](http://127.0.0.1:18080) and choose **Check again**. The screen should show **PostgreSQL connected**. The [OpenAPI contract](http://127.0.0.1:18081/v3/api-docs) and [Swagger UI](http://127.0.0.1:18081/swagger-ui/index.html) are exposed on loopback for development. PostgreSQL listens on the Compose network. The app uses a dedicated login with limited privileges.
 
-The initializer generates independent random passwords in a Git-ignored root `.env` and preserves an existing file. With another shell, copy `.env.example` to `.env` and fill each field with a separately generated secret before starting. Keep this file with the local data volume. Changing a password in the file alone cannot update an existing database role. To stop the services and keep PostgreSQL data, run `docker compose --profile identity down`.
+The initializer generates independent random passwords in a Git-ignored root `.env` and preserves an existing file. With another shell, copy `.env.example` to `.env` and fill each field with a separately generated secret before starting. Keep this file with the local data volume. Changing a password in the file alone cannot update an existing database role. To stop the services and keep PostgreSQL data, run `docker compose down`.
 
 ## Build and verify
 
@@ -21,7 +22,7 @@ The backend Docker build uses the Apache Maven Wrapper, verifies the Maven distr
 
 For an existing Phase 2 checkout, rerun `./infrastructure/init-local.ps1` before Compose startup. It adds the migration password while preserving existing credentials. Compose runs the `provision` job to create the dedicated migration login and install btree_gist. The `migrate` job applies and validates Flyway V1–V5 in the campusos schema. The API starts after both jobs exit successfully. To revalidate the running database, use `docker compose run --rm --no-deps migrate`. Keep published migration files unchanged and add new versions for later changes.
 
-The verification profile rehearses migration from an empty schema, upgrades a populated V2 schema, validates checksums, and replays V5. It exercises scoped reads and writes using the actual runtime login, tests concurrent booking and closure constraints, then removes its generated test schemas. It saves the effective Maven model and a seeded resource-search EXPLAIN ANALYZE plan under `.local/evidence/`.
+The verification profile rehearses migration from an empty schema, upgrades a populated V2 schema, validates checksums, and replays the latest version. It exercises scoped reads and writes using the actual runtime login, tests concurrent booking and closure constraints, then removes its generated test schemas. It saves the effective Maven model and a seeded resource-search EXPLAIN ANALYZE plan under `.local/evidence/`.
 
 ```powershell
 docker compose --profile verify run --build --rm verify
@@ -41,17 +42,24 @@ npm run build
 
 Start the core stack first. From `frontend/`, run `npx playwright install chromium` once and `npm run test:smoke`. To use an existing Edge installation on Windows, set `$env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'` before running the tests. The suite checks a real page load, a simulated unavailable response and recovery through the real API.
 
-To include the optional local OIDC provider, run from the root:
+## Sign in and switch institutions
+
+Open [CampusOS](http://127.0.0.1:18080) using the exact loopback address registered with Keycloak. Select **Sign in with Keycloak**. The fictional username is `local-probe`. Its password is the value of `CAMPUSOS_SMOKE_PASSWORD` in your ignored root `.env`. Choose Alder Institute or Birch College to view its campuses. Cedar Academy provides a foreign institution for negative tests. The fixture command is opt-in and preserves subsequent revocations.
+
+Spring Security exchanges the authorization code using a confidential client and PKCE. A rotated, HttpOnly, Secure, SameSite=Lax cookie scoped to /api identifies a server-side Tomcat session with a 30-minute idle timeout. This single-instance configuration requires sign-in again after API restart. Use HTTPS for a non-loopback installation. Sign out invalidates the application session and takes the browser to Keycloak to end SSO.
+
+The server resolves the signed issuer and subject with a narrowly scoped database function. Each workspace read verifies active, unexpired membership and an enabled account and institution, binds the tenant inside the same transaction and queries through RLS. Session changes require a CSRF token and the previous selection. A stale tab receives 409 and must refresh. The privileged Keycloak fixture requires authenticator enrollment. Account recovery sends email to the [local test mailbox](http://127.0.0.1:18082). Use only fictional credentials with this development realm and mailbox.
+
+For all browser checks, run in `frontend/` with the stack and fixtures ready:
 
 ```powershell
-docker compose --profile identity up -d identity
-curl.exe -fsS --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:18080/auth/realms/campusos-dev/.well-known/openid-configuration -o NUL
-cd frontend
+$env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'
 $env:CAMPUSOS_TEST_IDENTITY = '1'
+$env:CAMPUSOS_TEST_REVOCATION = '1'
 npm run test:smoke
 ```
 
-The opt-in profile imports a fictional test realm into a disposable Keycloak development store. The browser probe runs an authorization-code flow with PKCE through the same Nginx origin, verifies state, exchanges the code and checks the signed ID token. Its public test client is confined to one loopback callback. Application sessions, tenant membership and authorization belong to Phase 4.
+The revocation test uses local Docker access to create and clean up a temporary institution. The recovery test resets the password of its dedicated fictional account.
 
 ## Troubleshooting
 

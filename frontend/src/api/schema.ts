@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/v1/me/active-institution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["select"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/environment": {
         parameters: {
             query?: never;
@@ -20,13 +68,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["csrf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Selection: {
+            /** Format: uuid */
+            institutionId?: string;
+            /** Format: uuid */
+            expectedActiveInstitutionId?: string;
+        };
+        Institution: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        Me: {
+            /** Format: uuid */
+            userId?: string;
+            institutions?: components["schemas"]["Institution"][];
+            /** Format: uuid */
+            activeInstitutionId?: string;
+        };
+        Campus: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        Workspace: {
+            /** Format: uuid */
+            institutionId?: string;
+            campuses?: components["schemas"]["Campus"][];
+        };
         EnvironmentStatus: {
             application?: string;
             database?: string;
+        };
+        Token: {
+            token?: string;
         };
     };
     responses: never;
@@ -37,6 +132,72 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    select: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Selection"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    workspace: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Workspace"];
+                };
+            };
+        };
+    };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
     environment: {
         parameters: {
             query?: never;
@@ -53,6 +214,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EnvironmentStatus"];
+                };
+            };
+        };
+    };
+    csrf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Token"];
                 };
             };
         };

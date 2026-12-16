@@ -5,5 +5,10 @@ header { color: #16644f; font-weight: 750; padding-bottom: 1.5rem; border-bottom
 h1 { font-size: clamp(2rem, 5vw, 3.7rem); letter-spacing: -.045em; margin: 3rem 0 1.5rem; }
 section { background: white; padding: 1.5rem; border: 1px solid #cbd7ce; border-radius: .75rem; }
 h2 { margin: 0; font-size: 1.2rem; }
+section + section { margin-top: 1rem; }
+section label { display: grid; gap: .4rem; margin: 1.25rem 0; max-width: 24rem; }
+select { padding: .7rem; font: inherit; border: 1px solid #839b90; border-radius: .35rem; }
+.action { display: inline-block; margin-top: 1rem; color: white; background: #175a49; border-radius: .35rem; padding: .65rem 1rem; }
+.secondary { background: white; color: #175a49; border: 1px solid #839b90; }
 button { background: #175a49; color: white; padding: .7rem 1rem; border: 0; border-radius: .35rem; cursor: pointer; font: inherit; }
 button:focus-visible { outline: 3px solid #3978c3; outline-offset: 3px; }

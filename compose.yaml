@@ -44,6 +44,10 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/campusos?currentSchema=campusos
       SPRING_DATASOURCE_USERNAME: campusos_runtime
+      CAMPUSOS_ORIGIN: http://127.0.0.1:18080
+      CAMPUSOS_ISSUER: http://127.0.0.1:18080/auth/realms/campusos-dev
+      CAMPUSOS_OIDC_INTERNAL: http://identity:8080/auth/realms/campusos-dev
+      CAMPUSOS_OIDC_SECRET: ${CAMPUSOS_OIDC_SECRET:?Run infrastructure/init-local.ps1}
       SPRING_DATASOURCE_PASSWORD: ${CAMPUSOS_APP_PASSWORD}
     ports:
       - "127.0.0.1:18081:8080"
@@ -69,16 +73,40 @@ services:
       timeout: 4s
       retries: 20
 
+  recovery-mail:
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - "127.0.0.1:18082:8025"
+
   identity:
-    profiles: ["identity"]
     image: quay.io/keycloak/keycloak:26.6.1@sha256:dea26401d06341095cc4ea9d66896200b55de5ca1daa1d2fcbe58493afa6e0ad
     command: ["start-dev", "--import-realm", "--http-relative-path=/auth"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /auth/health/ready HTTP/1.0\\r\\n\\r\\n\" >&3; read -r line <&3; [[ \"$$line\" == *\" 200 \"* ]]'"]
+      interval: 5s
+      timeout: 4s
+      retries: 40
     environment:
       KC_HOSTNAME: http://127.0.0.1:18080/auth
       KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      CAMPUSOS_MFA_PROBE_PASSWORD: ${CAMPUSOS_MFA_PROBE_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_OIDC_SECRET: ${CAMPUSOS_OIDC_SECRET}
       CAMPUSOS_SMOKE_PASSWORD: ${CAMPUSOS_SMOKE_PASSWORD}
     volumes:
       - ./infrastructure/keycloak/local-realm.json:/opt/keycloak/data/import/campusos-dev-realm.json:ro
+
+  local-fixtures:
+    profiles: ["demo"]
+    image: postgres:18-bookworm@sha256:d61945156bb80d74caf2b77220d826eca2c1bc4e28fc8d9a4b3b7addd490ad3d
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./infrastructure/postgres/local-memberships.sql:/fixtures.sql:ro
+    command: ["psql", "-h", "db", "-U", "postgres", "-d", "campusos", "-v", "ON_ERROR_STOP=1", "-f", "/fixtures.sql"]
 
   verify:
     profiles: ["verify"]

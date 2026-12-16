@@ -42,7 +42,7 @@ class DatabaseSchemaTest {
             admin.commit();
         }
         flyway = config.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(4);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
@@ -91,6 +91,34 @@ class DatabaseSchemaTest {
     private static UUID campus(Connection db, UUID tenant) throws SQLException {
         return id(db, "insert into campuses(tenant_id,name,iana_zone) values (?,?,'Asia/Kolkata') returning id",
                 tenant, "Campus " + UUID.randomUUID());
+    }
+
+    @Test
+    void bootstrapRequiresMatchingEnabledIdentityAndLiveMembership() throws SQLException {
+        String issuer = "https://fixtures.example.invalid";
+        String subject = UUID.randomUUID().toString();
+        try (var admin = connect("postgres", "POSTGRES_PASSWORD"); var app = runtime()) {
+            UUID user = id(admin, "insert into users(issuer,subject) values (?,?) returning id", issuer, subject);
+            UUID tenant = id(admin, "insert into institutions(slug,name,status) values (?, 'Private', 'ACTIVE') returning id", subject);
+            UUID member = id(admin, "insert into memberships(tenant_id,user_id,status,display_name) values (?,?,'ACTIVE','Member') returning id", tenant, user);
+            admin.commit();
+            String lookup = "select count(institution_id) from own_memberships(?,?)";
+            assertThat(value(app, lookup, issuer, subject)).isEqualTo("1");
+            assertThat(value(app, lookup, "different-issuer", subject)).isEqualTo("0");
+            assertThat(value(app, lookup, issuer, UUID.randomUUID().toString())).isEqualTo("0");
+            app.commit();
+            value(admin, "update memberships set valid_until=now() where id=? returning id", member);
+            admin.commit();
+            assertThat(value(app, lookup, issuer, subject)).isEqualTo("0");
+            app.commit();
+            value(admin, "update memberships set valid_until=null where id=? returning id", member);
+            value(admin, "update institutions set status='SUSPENDED' where id=? returning id", tenant);
+            admin.commit();
+            assertThat(value(app, lookup, issuer, subject)).isEqualTo("0");
+            value(admin, "update users set enabled=false where id=? returning id", user);
+            admin.commit();
+            assertThat(value(app, "select count(*) from own_memberships(?,?)", issuer, subject)).isEqualTo("0");
+        }
     }
 
     @Test

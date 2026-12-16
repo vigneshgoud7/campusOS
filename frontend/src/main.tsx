@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import createClient from 'openapi-fetch'
 import type { paths } from './api/schema'
 import './style.css'
+import InstitutionWorkspace from './InstitutionWorkspace'
 
 const api = createClient<paths>()
 
@@ -27,7 +28,8 @@ function Environment() {
 
   return <main>
     <header>CampusOS</header>
-    <h1>Development environment</h1>
+    <h1>Campus workspace</h1>
+    <InstitutionWorkspace />
     <section aria-label="Connection status">
       <h2>Campus API</h2><p role="status">{status}</p>
       <button onClick={() => { setStatus('Checking connection…'); setAttempt(attempt + 1) }}>Check again</button>
