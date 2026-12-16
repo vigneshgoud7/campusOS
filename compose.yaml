@@ -15,18 +15,41 @@ services:
       timeout: 3s
       retries: 30
 
+  provision:
+    image: postgres:18-bookworm@sha256:d61945156bb80d74caf2b77220d826eca2c1bc4e28fc8d9a4b3b7addd490ad3d
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      CAMPUSOS_MIGRATION_PASSWORD: ${CAMPUSOS_MIGRATION_PASSWORD:?Run infrastructure/init-local.ps1}
+    volumes:
+      - ./infrastructure/postgres/provision-migrator.sql:/provision.sql:ro
+    command: ["psql", "-h", "db", "-U", "postgres", "-d", "campusos", "-v", "ON_ERROR_STOP=1", "-f", "/provision.sql"]
+
+  migrate:
+    build: ./backend
+    image: campusos-migrate:dev
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+    environment:
+      CAMPUSOS_JDBC: jdbc:postgresql://db:5432/campusos
+      CAMPUSOS_MIGRATION_PASSWORD: ${CAMPUSOS_MIGRATION_PASSWORD}
+    entrypoint: ["java", "-Dloader.main=org.campusos.DatabaseMigration", "-cp", "/app/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher"]
+
   api:
     build: ./backend
     image: campusos-api:dev
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/campusos
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/campusos?currentSchema=campusos
       SPRING_DATASOURCE_USERNAME: campusos_runtime
       SPRING_DATASOURCE_PASSWORD: ${CAMPUSOS_APP_PASSWORD}
     ports:
       - "127.0.0.1:18081:8080"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/environment"]
       interval: 5s
@@ -64,10 +87,13 @@ services:
       target: build
     environment:
       CAMPUSOS_TEST_JDBC: jdbc:postgresql://db:5432/campusos
+      CAMPUSOS_PLAN_FILE: /evidence/phase3-resource-plan.json
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      CAMPUSOS_MIGRATION_PASSWORD: ${CAMPUSOS_MIGRATION_PASSWORD}
+      CAMPUSOS_APP_PASSWORD: ${CAMPUSOS_APP_PASSWORD}
     depends_on:
-      db:
-        condition: service_healthy
+      provision:
+        condition: service_completed_successfully
     volumes:
       - maven-cache:/root/.m2
       - ./.local/evidence:/evidence

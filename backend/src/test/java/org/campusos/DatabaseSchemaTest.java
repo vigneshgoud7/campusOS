@@ -1,0 +1,299 @@
+package org.campusos;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+@EnabledIfEnvironmentVariable(named = "CAMPUSOS_TEST_JDBC", matches = ".+")
+class DatabaseSchemaTest {
+    private static final String URL = System.getenv("CAMPUSOS_TEST_JDBC");
+    private static final String SCHEMA = "schema_test_" + UUID.randomUUID().toString().replace("-", "");
+    private static final String SLOT = "[2027-01-05 10:00Z,2027-01-05 11:00Z)";
+    private static Flyway flyway;
+    private static UUID alderInstitution;
+    private static UUID birchInstitution;
+
+    @BeforeAll
+    static void migrateAndUpgrade() throws SQLException {
+        var config = Flyway.configure().dataSource(URL, "campusos_migrator", System.getenv("CAMPUSOS_MIGRATION_PASSWORD"))
+                .schemas(SCHEMA).cleanDisabled(false);
+        flyway = config.target("2").load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+        try (var admin = connect("postgres", "POSTGRES_PASSWORD")) {
+            alderInstitution = id(admin, "insert into institutions(slug,name,status) values ('alder','Alder','ACTIVE') returning id");
+            birchInstitution = id(admin, "insert into institutions(slug,name,status) values ('birch','Birch','ACTIVE') returning id");
+            admin.commit();
+        }
+        flyway = config.target("latest").load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+        flyway.validate();
+        assertThat(flyway.migrate().migrationsExecuted).isZero();
+    }
+
+    @AfterAll
+    static void cleanOwnSchema() {
+        if (flyway != null) flyway.clean();
+    }
+
+    private static Connection connect(String role, String passwordVar) throws SQLException {
+        var connection = DriverManager.getConnection(URL, role, System.getenv(passwordVar));
+        connection.setSchema(SCHEMA);
+        connection.setAutoCommit(false);
+        return connection;
+    }
+
+    private static Connection runtime() throws SQLException {
+        return connect("campusos_runtime", "CAMPUSOS_APP_PASSWORD");
+    }
+
+    private static void context(Connection db, UUID tenant) throws SQLException {
+        value(db, "select set_config('campusos.tenant_id', ?, true)", tenant.toString());
+    }
+
+    private static String value(Connection db, String sql, Object... parameters) throws SQLException {
+        try (var query = db.prepareStatement(sql)) {
+            for (int i = 0; i < parameters.length; i++) query.setObject(i + 1, parameters[i]);
+            try (var rows = query.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                return rows.getString(1);
+            }
+        }
+    }
+
+    private static UUID id(Connection db, String sql, Object... parameters) throws SQLException {
+        return UUID.fromString(value(db, sql, parameters));
+    }
+
+    private static void expectFailure(Connection db, String sqlState, String sql, Object... parameters) throws SQLException {
+        var before = db.setSavepoint();
+        var failure = assertThrows(SQLException.class, () -> value(db, sql, parameters));
+        assertThat(failure.getSQLState()).isEqualTo(sqlState);
+        db.rollback(before);
+    }
+
+    private static UUID campus(Connection db, UUID tenant) throws SQLException {
+        return id(db, "insert into campuses(tenant_id,name,iana_zone) values (?,?,'Asia/Kolkata') returning id",
+                tenant, "Campus " + UUID.randomUUID());
+    }
+
+    @Test
+    void runtimePoliciesCoverEveryTenantTableAndFollowTransactionLifetime() throws SQLException {
+        try (var db = runtime()) {
+            assertThat(value(db, """
+                    select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+                    where n.nspname=current_schema() and c.relkind='r' and c.relname <> 'flyway_schema_history'
+                    """)).isEqualTo("39");
+            assertThat(value(db, """
+                    select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+                    where n.nspname=current_schema() and c.relrowsecurity and c.relforcerowsecurity
+                      and c.relowner <> current_user::regrole and exists
+                      (select from pg_policy p where p.polrelid=c.oid and p.polqual is not null
+                       and (c.relname='institutions' or p.polwithcheck is not null))
+                    """)).isEqualTo("33");
+            assertThat(value(db, "select rolsuper or rolbypassrls from pg_roles where rolname=current_user")).isEqualTo("f");
+            assertThat(value(db, "select count(*) from institutions")).isEqualTo("0");
+            expectFailure(db, "42501", "select count(*) from users");
+            expectFailure(db, "42501", "select count(*) from platform_audit_events");
+            expectFailure(db, "42501", "select count(*) from flyway_schema_history");
+            context(db, birchInstitution);
+            UUID birchCampus = campus(db, birchInstitution);
+            db.commit();
+            assertThat(value(db, "select count(*) from campuses")).isEqualTo("0");
+            expectFailure(db, "42501", "insert into campuses(tenant_id,name,iana_zone) values (?,'Hidden','UTC') returning id", birchInstitution);
+            context(db, alderInstitution);
+            assertThat(value(db, "select slug from institutions")).isEqualTo("alder");
+            assertThat(value(db, "select count(*) from campuses where id=?", birchCampus)).isEqualTo("0");
+            assertThat(value(db, """
+                    with changed as (update campuses set name='Moved' where id=? returning id)
+                    select count(*) from changed
+                    """, birchCampus)).isEqualTo("0");
+            UUID ownCampus = campus(db, alderInstitution);
+            expectFailure(db, "42501", "update campuses set tenant_id=? where id=? returning id", birchInstitution, ownCampus);
+            expectFailure(db, "23503", "insert into departments(tenant_id,campus_id,name) values (?,?,'Computing') returning id",
+                    alderInstitution, birchCampus);
+            db.rollback();
+            assertThat(value(db, "select count(*) from institutions")).isEqualTo("0");
+        }
+    }
+
+    private record Lab(UUID resource, UUID policy, UUID member, UUID workflow) {
+        UUID reservation(Connection db, String slot) throws SQLException {
+            UUID request = id(db, "insert into requests(tenant_id,requester_id,workflow_version_id,state) values (?,?,?,'IN_REVIEW') returning id",
+                    alderInstitution, member, workflow);
+            return id(db, """
+                    insert into reservations(tenant_id,request_id,resource_id,policy_id,requested_slot,state)
+                    values (?,?,?,?,?::tstzrange,'REQUESTED') returning id
+                    """, alderInstitution, request, resource, policy, slot);
+        }
+    }
+
+    private static Lab lab(Connection db) throws SQLException {
+        UUID tenant = alderInstitution;
+        UUID user;
+        try (var admin = connect("postgres", "POSTGRES_PASSWORD")) {
+            user = id(admin, "insert into users(issuer,subject) values ('fixture',?) returning id", UUID.randomUUID().toString());
+            admin.commit();
+        }
+        UUID member = id(db, "insert into memberships(tenant_id,user_id,status,display_name) values (?,?,'ACTIVE','Tester') returning id", tenant, user);
+        UUID definition = id(db, "insert into workflow_definitions(tenant_id,name,draft_graph) values (?,'Lab booking','{}') returning id", tenant);
+        UUID workflow = id(db, "insert into workflow_versions(tenant_id,definition_id,number,graph,publisher_id) values (?,?,1,'{}',?) returning id", tenant, definition, member);
+        UUID resource = id(db, "insert into resources(tenant_id,campus_id,type,name,capacity,status) values (?,?,'LAB','Lab',1,'ACTIVE') returning id", tenant, campus(db, tenant));
+        UUID policy = id(db, "insert into resource_policies(tenant_id,resource_id,revision,rules,effective_at) values (?,?,1,'{}',now()) returning id", tenant, resource);
+        return new Lab(resource, policy, member, workflow);
+    }
+
+    private static final String ALLOCATE = """
+            insert into allocations(tenant_id,resource_id,reservation_id,slot)
+            values (?,?,?,?::tstzrange) returning id
+            """;
+
+    @Test
+    void explainResourceLookupAsTheRuntimeRole() throws Exception {
+        UUID site;
+        try (var db = runtime()) {
+            context(db, alderInstitution);
+            site = campus(db, alderInstitution);
+            try (var seed = db.prepareStatement("""
+                    insert into resources(tenant_id,campus_id,type,name,capacity,status)
+                    select ?,?,case when i % 100 = 0 then 'LAB' else 'ROOM' end,
+                           'Fixture ' || i,1,'ACTIVE' from generate_series(1,4000) as i
+                    """)) {
+                seed.setObject(1, alderInstitution);
+                seed.setObject(2, site);
+                assertThat(seed.executeUpdate()).isEqualTo(4000);
+            }
+            db.commit();
+        }
+        try (var admin = connect("postgres", "POSTGRES_PASSWORD"); var stmt = admin.createStatement()) {
+            stmt.execute("analyze resources");
+            admin.commit();
+        }
+        try (var db = runtime()) {
+            context(db, alderInstitution);
+            String plan = value(db, """
+                    explain (analyze, buffers, format json) select id from resources
+                    where tenant_id=? and campus_id=? and type='LAB' order by id limit 10
+                    """, alderInstitution, site);
+            assertThat(plan).contains("Execution Time");
+            String evidence = System.getenv("CAMPUSOS_PLAN_FILE");
+            if (evidence != null) Files.writeString(Path.of(evidence), plan);
+        }
+    }
+
+    @Test
+    void allocationBoundariesReleaseAndClosures() throws SQLException {
+        try (var db = runtime()) {
+            context(db, alderInstitution);
+            Lab lab = lab(db);
+            for (var invalid : new String[]{"empty", "(2027-01-05,2027-01-06]", "[2027-01-05,)", "[2027-01-05,infinity)"}) {
+                var point = db.setSavepoint();
+                assertThat(assertThrows(SQLException.class, () -> lab.reservation(db, invalid)).getSQLState()).isEqualTo("23514");
+                db.rollback(point);
+            }
+            expectFailure(db, "42501", "update workflow_versions set number=2 where id=? returning id", lab.workflow());
+            UUID first = lab.reservation(db, SLOT);
+            UUID second = lab.reservation(db, SLOT);
+            UUID allocation = id(db, ALLOCATE, alderInstitution, lab.resource(), first, SLOT);
+            expectFailure(db, "23P01", ALLOCATE, alderInstitution, lab.resource(), second, SLOT);
+            String adjacent = "[2027-01-05 11:00Z,2027-01-05 12:00Z)";
+            id(db, ALLOCATE, alderInstitution, lab.resource(), lab.reservation(db, adjacent), adjacent);
+            value(db, "update allocations set active=false where id=? returning id", allocation);
+            id(db, ALLOCATE, alderInstitution, lab.resource(), second, SLOT);
+            id(db, "insert into resource_closures(tenant_id,resource_id,slot,reason) values (?,?,'[2027-01-05 10:30Z,)','Repair') returning id",
+                    alderInstitution, lab.resource());
+            assertThat(value(db, "select count(*) from allocations where resource_id=? and active", lab.resource())).isEqualTo("2");
+            String after = "[2027-01-05 12:00Z,2027-01-05 13:00Z)";
+            expectFailure(db, "23P01", ALLOCATE, alderInstitution, lab.resource(), lab.reservation(db, after), after);
+            expectFailure(db, "23503", ALLOCATE, alderInstitution, lab.resource(), first, "[2027-01-04 10:00Z,2027-01-04 11:00Z)");
+            db.rollback();
+        }
+    }
+
+    @Test
+    void uncommittedOutageSerializesAllocationAndCommitClosesSlot() throws SQLException {
+        try (var closure = runtime(); var booking = runtime()) {
+            context(closure, alderInstitution);
+            Lab lab = lab(closure);
+            UUID reservation = lab.reservation(closure, SLOT);
+            closure.commit();
+            context(closure, alderInstitution);
+            id(closure, "insert into resource_closures(tenant_id,resource_id,slot,reason) values (?,?,?::tstzrange,'Outage') returning id",
+                    alderInstitution, lab.resource(), SLOT);
+            context(booking, alderInstitution);
+            value(booking, "select set_config('lock_timeout','300ms',true)");
+            expectFailure(booking, "55P03", ALLOCATE, alderInstitution, lab.resource(), reservation, SLOT);
+            closure.commit();
+            expectFailure(booking, "23P01", ALLOCATE, alderInstitution, lab.resource(), reservation, SLOT);
+        }
+    }
+
+    @Test
+    void oneHundredCompetingReservationsProduceOneActiveAllocation() throws Exception {
+        Lab lab;
+        var contenders = new ArrayList<UUID>();
+        try (var db = runtime()) {
+            context(db, alderInstitution);
+            lab = lab(db);
+            for (int i = 0; i < 100; i++) {
+                contenders.add(lab.reservation(db, SLOT));
+            }
+            db.commit();
+        }
+        // Keep the test below the local PostgreSQL connection budget.
+        int workers = 16;
+        var ready = new CountDownLatch(workers);
+        var start = new CountDownLatch(1);
+        var outcomes = new ArrayList<Future<String>>();
+        try (var pool = Executors.newFixedThreadPool(workers)) {
+            for (UUID contender : contenders) {
+                outcomes.add(pool.submit(() -> {
+                    try (var db = runtime()) {
+                        context(db, alderInstitution);
+                        ready.countDown();
+                        if (!start.await(30, TimeUnit.SECONDS)) throw new IllegalStateException("Start barrier timed out");
+                        try {
+                            id(db, ALLOCATE, alderInstitution, lab.resource(), contender, SLOT);
+                            db.commit();
+                            return "confirmed";
+                        } catch (SQLException failure) {
+                            db.rollback();
+                            if (!"23P01".equals(failure.getSQLState())) throw failure;
+                            return "conflict";
+                        }
+                    }
+                }));
+            }
+            try {
+                assertThat(ready.await(30, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                start.countDown();
+            }
+            int confirmed = 0;
+            for (var outcome : outcomes) {
+                if (outcome.get(30, TimeUnit.SECONDS).equals("confirmed")) confirmed++;
+            }
+            assertThat(confirmed).isOne();
+        }
+        try (var db = runtime()) {
+            context(db, alderInstitution);
+            assertThat(value(db, "select count(*) from allocations where resource_id=? and active", lab.resource())).isEqualTo("1");
+        }
+    }
+}

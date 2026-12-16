@@ -1,6 +1,14 @@
 # Logical schema and entity relationships
 
-Read the four views as one logical ER diagram. Repeated entities connect views. Each tenant_id references institutions.id. Every scoped table has a UUID primary key and UNIQUE (tenant_id, id). Every reference between scoped tables includes tenant_id on both sides. Columns shown are the fields needed to understand keys and behavior. Flyway DDL follows in Phase 3.
+Read the four views as one logical ER diagram. Repeated entities connect views. Each tenant_id references institutions.id. Every scoped table has a UUID primary key and UNIQUE (tenant_id, id). Every reference between scoped tables includes tenant_id on both sides. Columns shown are the fields needed to understand keys and behavior. The [versioned Flyway migrations](../backend/src/main/resources/db/migration) contain the physical schema and added enforcement columns.
+
+## Phase 3 implementation
+
+V1 creates the institution hierarchy, identity tables and 11 role definitions. V2 binds workflow executions to an immutable publication and request revision. V3 connects bookings, policies, resources and maintenance. V4 adds evidence, reports, audit, notifications, outbox and job records. V5 grants the runtime login access and installs tenant policies after all constraints exist. Flyway tracks these versions separately from the 39 domain tables.
+
+The 32 tables containing tenant_id use forced RLS with USING and WITH CHECK. Institution rows also use forced RLS keyed on id. The runtime login can read global role/permission definitions. Global identities, platform operations and Flyway history have separate privileges. A trusted caller binds an authorized institution **inside each transaction** using parameterized `select set_config('campusos.tenant_id', ?, true)`. Commit or rollback clears that transaction's context before a pooled connection is reused. Tenant selection by the future authentication layer must validate membership first. Anyone holding the runtime database credential is a trusted application process and can set this context. [PostgreSQL row security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)
+
+The database restricts runtime writes to published graphs, revisions, decisions, policy revisions and audit history to inserts. A reservation references a policy for the same resource. Its allocation must match its resource and requested interval. A pending reservation has no allocation. The partial GiST exclusion arbitrates active overlaps. Deactivating an allocation frees the interval while retaining its history. Both allocation and closure triggers write the same resource's availability_revision in the transaction. A new allocation waits for a concurrent outage and rechecks closures. A closure can take effect across existing bookings so staff can handle the impact. Use the named exclusion constraint or closure error when mapping conflicts in the later reservation API. [PostgreSQL range constraints](https://www.postgresql.org/docs/18/rangetypes.html)
 
 ## Institution and access
 

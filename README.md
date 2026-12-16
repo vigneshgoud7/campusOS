@@ -19,7 +19,9 @@ The initializer generates independent random passwords in a Git-ignored root `.e
 
 The backend Docker build uses the Apache Maven Wrapper, verifies the Maven distribution checksum, compiles with Java 25, runs tests and packages the Spring Boot jar. A local Java installation is optional. With JDK 25 and JAVA_HOME configured, use `backend/mvnw.cmd -f backend/pom.xml verify` from the root on Windows, or `sh backend/mvnw -f backend/pom.xml verify` with unzip available on Unix.
 
-Run the DB compatibility check in the verification profile. It runs the Java suite against the real PostgreSQL server, applies and validates a test-only migration in a fresh probe schema, cleans that schema and saves the effective Maven model to `.local/evidence/effective-pom.xml`. The runtime role receives no migration privileges.
+For an existing Phase 2 checkout, rerun `./infrastructure/init-local.ps1` before Compose startup. It adds the migration password while preserving existing credentials. Compose runs the `provision` job to create the dedicated migration login and install btree_gist. The `migrate` job applies and validates Flyway V1–V5 in the campusos schema. The API starts after both jobs exit successfully. To revalidate the running database, use `docker compose run --rm --no-deps migrate`. Keep published migration files unchanged and add new versions for later changes.
+
+The verification profile rehearses migration from an empty schema, upgrades a populated V2 schema, validates checksums, and replays V5. It exercises scoped reads and writes using the actual runtime login, tests concurrent booking and closure constraints, then removes its generated test schemas. It saves the effective Maven model and a seeded resource-search EXPLAIN ANALYZE plan under `.local/evidence/`.
 
 ```powershell
 docker compose --profile verify run --build --rm verify

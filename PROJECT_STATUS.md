@@ -1,6 +1,21 @@
 # CampusOS project status
 
-**Phase 1 approved. Phase 2 local environment built and verified · awaiting review · 16 December 2026.**
+**Phases 1–2 approved. Phase 3 implemented and verified on PostgreSQL 18.7 · awaiting review · 16 December 2026.**
+
+## Phase 3 delivery
+
+Applied the [five Flyway migrations](backend/src/main/resources/db/migration) to the existing local development volume. The live catalog contains 39 domain tables and 11 role definitions. A dedicated migration login owns the schema. The API uses a separate non-owner login. Both logins lack superuser and BYPASSRLS privileges. The [physical design notes](docs/DATA_MODEL.md) explain the constraints, grants and transaction-local tenant setting.
+
+| Verification actually run | Result |
+|---|---|
+| Migration and upgrade | Created V1–V2 in an empty verification schema, inserted two fixture institutions, upgraded through V5, validated and replayed with zero additional migrations. The live V5 schema also validated and replayed successfully. |
+| Tenant boundaries | Forced RLS on all 32 tenant-keyed tables and on institutions. The runtime login saw zero institution rows without context, lost context on commit and rollback, could neither read nor update a foreign campus, and received errors for an out-of-tenant write and a mismatched composite FK. Global user data, platform audit and migration history were inaccessible to that login. |
+| Booking constraints | 100 distinct reservations competed for one interval on 16 worker connections. Exactly one allocation committed and 99 attempts returned SQLSTATE 23P01. Adjacent intervals succeeded. Empty, non-half-open and unbounded booking intervals were rejected. Releasing an allocation permitted rebooking. |
+| Outages | An outage overlapping existing bookings preserved their allocations and blocked a new one. An uncommitted outage held the shared resource lock against a second connection. After the outage committed, the booking retry received a closure conflict. |
+| Query plan | Seeded 4,000 synthetic resources and analyzed a ten-row campus/type lookup as the tenant-scoped runtime login. PostgreSQL selected an index-only scan on resource_search. The verification profile captures the actual plan in `.local/evidence/phase3-resource-plan.json`. |
+| Regression | Maven verification with PostgreSQL passed all 8 tests with zero skips. The existing three browser smoke tests passed against the migrated stack. PostgreSQL, API and web passed Compose health checks. |
+
+**Review boundary.** RLS assumes a trusted caller has already established the permitted tenant. Principal-to-membership validation and application sessions start in Phase 4 after review. The booking race exercised SQL transactions. HTTP 409 handling, atomic workflow/audit/outbox commands and the full API load test belong to Phase 7 and later verification. The plan above describes one seeded query, not an API latency benchmark.
 
 ## Phase 2 delivery
 
@@ -16,7 +31,7 @@ Initialized the local Git repository on main. Added the Java 25 Maven Wrapper ba
 
 Two startup issues surfaced during verification. The Linux wrapper selected a different archive format until unzip was installed, and the API runtime needed curl for its health probe. The local Keycloak realm mount also needed Keycloak's required import filename. The corrected configuration was rebuilt and exercised.
 
-**Review boundary.** Phase 3 awaits approval. Domain schema, tenant RLS, real application login/sessions, feature screens, production deployment and performance measurements remain pending. The Flyway fixture and OIDC client are Phase 2 compatibility probes. The tests exercised the recorded versions on this Windows/Docker Desktop host. Pilot service levels remain targets.
+The Phase 2 Flyway fixture and OIDC client are compatibility probes. The tests exercised the recorded versions on this Windows/Docker Desktop host.
 
 ## Approved Phase 1 baseline
 
