@@ -1,0 +1,24 @@
+{
+  "realm": "campusos-dev",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [{
+    "clientId": "campusos-probe",
+    "enabled": true,
+    "publicClient": true,
+    "standardFlowEnabled": true,
+    "directAccessGrantsEnabled": false,
+    "redirectUris": ["http://127.0.0.1:18080/oidc-smoke-callback"],
+    "attributes": { "pkce.code.challenge.method": "S256" }
+  }],
+  "users": [{
+    "username": "local-probe",
+    "firstName": "Local",
+    "lastName": "Probe",
+    "email": "probe@example.invalid",
+    "emailVerified": true,
+    "enabled": true,
+    "credentials": [{ "type": "password", "value": "${CAMPUSOS_SMOKE_PASSWORD}", "temporary": false }]
+  }]
+}

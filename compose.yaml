@@ -1,0 +1,78 @@
+name: campusos
+services:
+  db:
+    image: postgres:18-bookworm@sha256:d61945156bb80d74caf2b77220d826eca2c1bc4e28fc8d9a4b3b7addd490ad3d
+    environment:
+      POSTGRES_DB: campusos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_APP_PASSWORD: ${CAMPUSOS_APP_PASSWORD:?Run infrastructure/init-local.ps1}
+    volumes:
+      - campusos-data:/var/lib/postgresql
+      - ./infrastructure/postgres/init-app.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d campusos"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    image: campusos-api:dev
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/campusos
+      SPRING_DATASOURCE_USERNAME: campusos_runtime
+      SPRING_DATASOURCE_PASSWORD: ${CAMPUSOS_APP_PASSWORD}
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v1/environment"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/api/v1/environment"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  identity:
+    profiles: ["identity"]
+    image: quay.io/keycloak/keycloak:26.6.1@sha256:dea26401d06341095cc4ea9d66896200b55de5ca1daa1d2fcbe58493afa6e0ad
+    command: ["start-dev", "--import-realm", "--http-relative-path=/auth"]
+    environment:
+      KC_HOSTNAME: http://127.0.0.1:18080/auth
+      KC_PROXY_HEADERS: xforwarded
+      CAMPUSOS_SMOKE_PASSWORD: ${CAMPUSOS_SMOKE_PASSWORD}
+    volumes:
+      - ./infrastructure/keycloak/local-realm.json:/opt/keycloak/data/import/campusos-dev-realm.json:ro
+
+  verify:
+    profiles: ["verify"]
+    build:
+      context: ./backend
+      target: build
+    environment:
+      CAMPUSOS_TEST_JDBC: jdbc:postgresql://db:5432/campusos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - maven-cache:/root/.m2
+      - ./.local/evidence:/evidence
+    command: ["./mvnw", "-B", "-ntp", "clean", "verify", "help:effective-pom", "-Doutput=/evidence/effective-pom.xml"]
+
+volumes:
+  campusos-data:
+  maven-cache:

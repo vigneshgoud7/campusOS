@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.local/
+target/
+node_modules/
+dist/
+test-results/
+playwright-report/
+.idea/
+.vscode/
+*.log
