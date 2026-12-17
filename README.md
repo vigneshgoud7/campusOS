@@ -68,6 +68,20 @@ Sign in as `local-admin` with the generated `CAMPUSOS_ADMIN_PASSWORD` from the l
 
 Add a membership using the user's exact Keycloak subject. The invited status records a pending membership. A home campus determines which campus administrators can see the member. Institution administrators manage membership status and expiry. Campus administrators can assign operational roles within their delegated campus and time limit. Institution administrators can also assign campus administrator, head of department and auditor roles. Platform and institution administrator appointments are provisioned separately.
 
+### Review a workflow
+
+Select an institution and open **Workflow editor** as an authorized administrator. Create a draft, edit the graph JSON and publish a version. START, REVIEW and ACTION each have one successor. A CONDITION compares the submitted purpose with a string using EQ or NEQ and has MATCH and ELSE edges. END closes the path. For an institution-wide draft the initial review uses a faculty grant at institution scope.
+
+Use **Submit a request** to start the current publication. The assigned reviewer acts from **Review inbox**. **My requests** shows the publication number, decisions and clarification history. Open that request to resubmit a returned revision.
+
+With the local Compose stack and fictional memberships running, run the two-user browser test from the repository root.
+
+```powershell
+$env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'
+$env:CAMPUSOS_TEST_WORKFLOW = '1'
+npm --prefix frontend run test:smoke -- workflow.spec.ts
+```
+
 ## Troubleshooting
 
 - **No Docker connection.** Start Docker Desktop and select the Linux engine. Check `docker version` for both client and server.

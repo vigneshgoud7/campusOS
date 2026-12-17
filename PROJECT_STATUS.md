@@ -1,6 +1,22 @@
 # CampusOS project status
 
-**Phases 1 through 4 approved. Phase 5 is ready for review, 17 December 2026.**
+**Phases 1 through 5 approved. Phase 6 is ready for review, 17 December 2026.**
+
+## Phase 6 delivery
+
+Administrators can edit a workflow graph, save a draft and publish an immutable numbered version. Members can submit requests, follow their timelines and revise returned requests. Reviewers can approve, reject with a reason or return an assigned task. A missing reviewer leaves the request waiting. After staffing the role, an institution administrator can retry assignment from the inbox.
+
+| Verification | Observed outcome |
+|---|---|
+| Graph validation | jqwik exercised 80 generated graph and back-edge cases. Focused tests covered MATCH and ELSE routing, missing branches, duplicate nodes, invalid condition values and invalid reviewer rules. |
+| Publication and revision history | Publishing against a stale draft version returned 409. The database runtime role could not update a publication. A returned request created a second submission revision and stayed on version 1 after version 2 was published. |
+| Concurrent decisions | Four independent PostgreSQL connections submitted two competing command keys. The winning command and its replay returned the completed result. The other two attempts received conflicts. One decision and one corresponding audit event committed. |
+| Browser | Two isolated Edge sessions signed in through Keycloak. An administrator created, edited and published the workflow. A reviewer returned the first request and approved its revision. The browser showed that request completing on version 1 and a fresh request completing directly on version 2. |
+| Builds and environment | All 12 Java 25 tests passed against an isolated PostgreSQL 15.17 database, with zero skips. The unstaffed-review test assigned the waiting node after a reviewer became available and recorded the rejection. The TypeScript/Vite production build used the regenerated API schema. Docker Desktop's Linux engine timed out, so verification used native PostgreSQL and Keycloak 26.6.1 on loopback. A PostgreSQL 18 Compose run remains unverified for this phase. |
+
+The editor accepts graph JSON. The pilot evaluator supports single-review tasks, purpose equality and inequality conditions, and the COMPLETE action. Department workflows use the department's campus for campus review routing. Club reviews use the club on the submission. [Local workflow review instructions](README.md#review-a-workflow)
+
+**Review gate.** Phase 6 awaits approval before Phase 7.
 
 ## Phase 5 delivery
 
@@ -15,7 +31,7 @@ The Administration screens manage campuses, departments, clubs, laboratories, me
 
 **Policy for review.** Memberships have one fixed home campus. Institution administrators manage memberships and may appoint campus administrators, heads of department and auditors. Campus administrators may delegate operational roles within their campus and expiry. Platform and institution administrator appointments are provisioned separately. The [review instructions](README.md#review-the-administration-screens) describe both local administrator scopes.
 
-**Review gate.** Phase 5 awaits approval before Phase 6.
+**Review outcome.** Phase 5 was approved for progression to Phase 6.
 
 ## Phase 4 delivery
 

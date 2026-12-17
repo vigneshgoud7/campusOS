@@ -52,6 +52,103 @@ class DatabaseSchemaTest {
         if (flyway != null) flyway.clean();
     }
 
+    private static org.campusos.workflow.WorkflowDesk workflow(Connection connection) {
+        var source = new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true);
+        var jdbc=org.springframework.jdbc.core.simple.JdbcClient.create(source);
+        var mapper=tools.jackson.databind.json.JsonMapper.builder().build();
+        return new org.campusos.workflow.WorkflowDesk(jdbc, mapper, new org.campusos.audit.AdminAudit(jdbc,mapper));
+    }
+
+    @Test
+    void workflowPublicationPinningAndConcurrentReplay() throws Exception {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        UUID tenant = alderInstitution;
+        UUID requester, reviewer;
+        try (var admin = connect("postgres", "POSTGRES_PASSWORD")) {
+            var actors = new ArrayList<UUID>();
+            for (int i=0;i<2;i++) {
+                var user = id(admin,"insert into users(issuer,subject) values ('workflow-test',?) returning id",UUID.randomUUID().toString());
+                actors.add(id(admin,"insert into memberships(tenant_id,user_id,status,display_name) values (?,?,'ACTIVE','Tester') returning id",tenant,user));
+            }
+            requester=actors.getFirst(); reviewer=actors.getLast();
+            admin.commit();
+        }
+        org.campusos.workflow.WorkflowDesk.ReviewerLookup resolve = (role,scope,dept,club,owner,candidate) -> reviewer;
+        UUID taskId;
+        UUID requestId;
+        try (var app=runtime()) {
+            context(app,tenant);
+            var desk=workflow(app);
+            var definition=desk.create(tenant,"Review test",null);
+            var graph=json.readTree(org.campusos.workflow.ApprovalGraph.DEFAULT.replace("DEPARTMENT","INSTITUTION"));
+            var v1=desk.publishGraph(tenant,reviewer,definition,0,graph);
+            assertThat(v1.number()).isOne();
+            var submission=new org.campusos.workflow.WorkflowDesk.Submission(definition,null,null,"Test",null,"first",null);
+            var request=desk.submit(tenant,requester,submission,resolve);
+            requestId=request.id();
+            assertThat(desk.submit(tenant,requester,submission,resolve).id()).isEqualTo(requestId);
+            var blocked=desk.submit(tenant,requester,new org.campusos.workflow.WorkflowDesk.Submission(
+                    definition,null,null,"Unstaffed",null,"blocked",null),(role,scope,dept,club,owner,candidate)->null);
+            var waitingNode=desk.inbox(tenant,reviewer,true).stream().filter(t->t.requestId().equals(blocked.id())).findFirst().orElseThrow();
+            assertThat(waitingNode.unstaffed()).isTrue();
+            desk.assignWaiting(tenant,waitingNode.executionId(),resolve);
+            var staffed=desk.inbox(tenant,reviewer,false).stream().filter(t->t.requestId().equals(blocked.id())).findFirst().orElseThrow();
+            var rejected=desk.decide(tenant,reviewer,staffed.id(),
+                    new org.campusos.workflow.WorkflowDesk.DecisionEdit(0L,"REJECT","Unavailable","reject"),resolve);
+            assertThat(rejected.state()).isEqualTo("REJECTED");
+            var first=desk.inbox(tenant,reviewer,false).getFirst();
+            var returned=desk.decide(tenant,reviewer,first.id(),
+                    new org.campusos.workflow.WorkflowDesk.DecisionEdit(0L,"RETURN","Add a note","return"),resolve);
+            var simple=json.readTree("{\"nodes\":[{\"id\":\"s\",\"type\":\"START\"},{\"id\":\"e\",\"type\":\"END\"}],\"edges\":[{\"from\":\"s\",\"to\":\"e\"}]}");
+            var stale=assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    ()->desk.publishGraph(tenant,reviewer,definition,0,simple));
+            assertThat(stale.getStatusCode().value()).isEqualTo(409);
+            desk.saveDraft(tenant,definition,1,simple);
+            assertThat(desk.publishGraph(tenant,reviewer,definition,2,null).number()).isEqualTo(2);
+            var revised=new org.campusos.workflow.WorkflowDesk.Submission(definition,null,null,"Updated","Note","revision",returned.version());
+            var waiting=desk.resubmit(tenant,requester,requestId,revised,resolve);
+            assertThat(waiting.publication()).isOne();
+            assertThat(waiting.state()).isEqualTo("IN_REVIEW");
+            assertThat(desk.resubmit(tenant,requester,requestId,revised,resolve)).isEqualTo(waiting);
+            var fresh=desk.submit(tenant,requester,new org.campusos.workflow.WorkflowDesk.Submission(definition,null,null,"New",null,"second",null),resolve);
+            assertThat(fresh.publication()).isEqualTo(2);
+            assertThat(fresh.state()).isEqualTo("COMPLETED");
+            taskId=desk.inbox(tenant,reviewer,false).getFirst().id();
+            app.commit();
+        }
+        var start=new CountDownLatch(1);
+        try (var executor=Executors.newFixedThreadPool(4)) {
+            var futures=new ArrayList<Future<String>>();
+            for(int i=0;i<4;i++) {
+                String key="decision-"+(i%2);
+                futures.add(executor.submit(()->{
+                try(var app=runtime()) {
+                    context(app,tenant);
+                    start.await();
+                    var result=workflow(app).decide(tenant,reviewer,taskId,
+                            new org.campusos.workflow.WorkflowDesk.DecisionEdit(0L,"APPROVE",null,key),resolve);
+                    app.commit();
+                    return result.state();
+                } catch (org.springframework.web.server.ResponseStatusException conflict) {
+                    assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+                    return "STALE";
+                }
+                }));
+            }
+            start.countDown();
+            var outcomes=new ArrayList<String>();
+            for(var future:futures) outcomes.add(future.get(20,TimeUnit.SECONDS));
+            assertThat(outcomes).containsExactlyInAnyOrder("COMPLETED","COMPLETED","STALE","STALE");
+        }
+        try(var app=runtime()) {
+            context(app,tenant);
+            assertThat(value(app,"select count(*) from decisions where task_id=?",taskId)).isEqualTo("1");
+            assertThat(value(app,"select count(*) from request_revisions where request_id=?",requestId)).isEqualTo("2");
+            assertThat(value(app,"select count(*) from audit_events where target_id=? and action='TASK_DECIDED'",taskId)).isEqualTo("1");
+            expectFailure(app,"42501","update workflow_versions set graph='{}' returning id");
+        }
+    }
+
     private static Connection connect(String role, String passwordVar) throws SQLException {
         var connection = DriverManager.getConnection(URL, role, System.getenv(passwordVar));
         connection.setSchema(SCHEMA);

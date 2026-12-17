@@ -1,3 +1,4 @@
+import WorkflowWorkspace from './WorkflowWorkspace'
 import { useEffect, useState } from 'react'
 import createClient from 'openapi-fetch'
 import type { components, paths } from './api/schema'
@@ -97,6 +98,8 @@ export default function InstitutionWorkspace() {
       </>}
       {message && <p role="alert">{message}</p>}
       {view.account.activeInstitutionId && !busy && <Administration key={view.account.activeInstitutionId}
+        tenant={view.account.activeInstitutionId} csrf={view.csrf} />}
+      {view.account.activeInstitutionId && !busy && <WorkflowWorkspace key={view.account.activeInstitutionId}
         tenant={view.account.activeInstitutionId} csrf={view.csrf} />}
       <SignOut csrf={view.csrf} />
     </>}

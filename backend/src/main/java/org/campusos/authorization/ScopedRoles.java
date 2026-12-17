@@ -47,17 +47,17 @@ public class ScopedRoles {
     public AdminAuthority authority(UUID tenant,UUID member) {
         return findAuthority(tenant,member).orElseThrow(AdminAuthority::denied);
     }
-    public UUID reviewer(UUID tenant,UUID requester,String role,String scopeKind,UUID scopeId) {
+    public UUID reviewer(UUID tenant,UUID requester,String role,String scopeKind,UUID scopeId,UUID candidate) {
         var matches=db.sql("""
                 select m.id from memberships m join role_grants g on (g.tenant_id,g.membership_id)=(m.tenant_id,m.id)
                 where m.tenant_id=? and m.status='ACTIVE' and (m.valid_until is null or m.valid_until>now())
                 and g.revoked_at is null and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
-                and g.role_code=? and m.id<>? and (
+                and g.role_code=? and m.id<>? and (?::uuid is null or m.id=?) and (
                     (?='INSTITUTION' and num_nonnulls(g.campus_id,g.department_id,g.club_id,g.laboratory_id)=0) or
                     (?='CAMPUS' and g.campus_id=?) or (?='DEPARTMENT' and g.department_id=?) or
                     (?='CLUB' and g.club_id=?) or (?='LABORATORY' and g.laboratory_id=?))
                 order by m.id
-                """).params(tenant,role,requester,scopeKind,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId)
+                """).params(tenant,role,requester,candidate,candidate,scopeKind,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId)
                 .query(UUID.class).list();
         return matches.isEmpty() ? null : matches.getFirst();
     }
