@@ -6,9 +6,19 @@ h1 { font-size: clamp(2rem, 5vw, 3.7rem); letter-spacing: -.045em; margin: 3rem 
 section { background: white; padding: 1.5rem; border: 1px solid #cbd7ce; border-radius: .75rem; }
 h2 { margin: 0; font-size: 1.2rem; }
 section + section { margin-top: 1rem; }
-section label { display: grid; gap: .4rem; margin: 1.25rem 0; max-width: 24rem; }
+section label, .field { display: grid; gap: .4rem; margin: 1.25rem 0; max-width: 24rem; }
 select { padding: .7rem; font: inherit; border: 1px solid #839b90; border-radius: .35rem; }
 .action { display: inline-block; margin-top: 1rem; color: white; background: #175a49; border-radius: .35rem; padding: .65rem 1rem; }
 .secondary { background: white; color: #175a49; border: 1px solid #839b90; }
+.admin { margin: 1rem 0; }
+.admin nav { display: flex; flex-wrap: wrap; gap: .35rem; margin: 1.2rem 0; padding-bottom: .65rem; border-bottom: 1px solid #cbd7ce; }
+.admin nav button[aria-pressed=false] { color: #175a49; background: #edf3ef; }
+.directory { list-style: none; margin: 0; padding: 0; }
+.directory li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-bottom: 1px solid #e1e8e4; }
+.directory small { display: block; color: #49635a; margin-top: .2rem; }
+.admin fieldset { margin: 1.5rem 0; border: 1px solid #cbd7ce; border-radius: .5rem; padding: .75rem 1.25rem 1.25rem; }
+.admin legend { font-weight: 650; }
+.admin input { padding: .7rem; border-radius: .35rem; border: 1px solid #839b90; font: inherit; }
+.admin button + button { margin-left: .4rem; }
 button { background: #175a49; color: white; padding: .7rem 1rem; border: 0; border-radius: .35rem; cursor: pointer; font: inherit; }
 button:focus-visible { outline: 3px solid #3978c3; outline-offset: 3px; }

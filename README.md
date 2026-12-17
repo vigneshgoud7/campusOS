@@ -56,10 +56,17 @@ For all browser checks, run in `frontend/` with the stack and fixtures ready:
 $env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'
 $env:CAMPUSOS_TEST_IDENTITY = '1'
 $env:CAMPUSOS_TEST_REVOCATION = '1'
+$env:CAMPUSOS_TEST_ADMIN = '1'
 npm run test:smoke
 ```
 
 The revocation test uses local Docker access to create and clean up a temporary institution. The recovery test resets the password of its dedicated fictional account.
+
+### Review the administration screens
+
+Sign in as `local-admin` with the generated `CAMPUSOS_ADMIN_PASSWORD` from the local `.env`. Run `./infrastructure/admin-code.ps1` at the repository root for the development account's one-time code. Select Alder and open **Administration** to manage campuses, departments, clubs, laboratories, memberships and scoped grants. Select Birch to review the same user's limited authority over Birch Central.
+
+Add a membership using the user's exact Keycloak subject. The invited status records a pending membership. A home campus determines which campus administrators can see the member. Institution administrators manage membership status and expiry. Campus administrators can assign operational roles within their delegated campus and time limit. Institution administrators can also assign campus administrator, head of department and auditor roles. Platform and institution administrator appointments are provisioned separately.
 
 ## Troubleshooting
 

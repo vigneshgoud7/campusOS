@@ -88,6 +88,8 @@ services:
       retries: 40
     environment:
       KC_HOSTNAME: http://127.0.0.1:18080/auth
+      CAMPUSOS_ADMIN_PASSWORD: ${CAMPUSOS_ADMIN_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_ADMIN_OTP: ${CAMPUSOS_ADMIN_OTP:?Run infrastructure/init-local.ps1}
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
       CAMPUSOS_MFA_PROBE_PASSWORD: ${CAMPUSOS_MFA_PROBE_PASSWORD:?Run infrastructure/init-local.ps1}

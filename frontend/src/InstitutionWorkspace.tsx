@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import createClient from 'openapi-fetch'
 import type { components, paths } from './api/schema'
+import Administration from './Administration'
 
 const api = createClient<paths>()
 type Account = components['schemas']['Me']
@@ -95,6 +96,8 @@ export default function InstitutionWorkspace() {
           : <p>No campuses have been added.</p>}
       </>}
       {message && <p role="alert">{message}</p>}
+      {view.account.activeInstitutionId && !busy && <Administration key={view.account.activeInstitutionId}
+        tenant={view.account.activeInstitutionId} csrf={view.csrf} />}
       <SignOut csrf={view.csrf} />
     </>}
   </section>

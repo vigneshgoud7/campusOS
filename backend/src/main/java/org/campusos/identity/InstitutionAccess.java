@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class InstitutionAccess {
+public class InstitutionAccess {
     record Institution(UUID id, String name) {}
     record Account(UUID id, List<Institution> institutions) {
         void requireMembership(UUID tenant) {
@@ -37,10 +37,19 @@ class InstitutionAccess {
                 .map(r -> new Institution(r.institution(), r.name())).toList());
     }
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public UUID bind(String issuer, String subject, UUID tenant) {
+        var account = account(issuer, subject);
+        account.requireMembership(tenant);
+        db.sql("select set_config('campusos.tenant_id', ?, true)").param(tenant.toString()).query(String.class).single();
+        return db.sql("select id from memberships where tenant_id=? and user_id=? and status='ACTIVE' and (valid_until is null or valid_until>now())")
+                .params(tenant,account.id()).query(UUID.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Membership unavailable"));
+    }
+
     @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public Workspace workspace(String issuer, String subject, UUID tenant) {
-        account(issuer, subject).requireMembership(tenant);
-        db.sql("select set_config('campusos.tenant_id', ?, true)").param(tenant.toString()).query(String.class).single();
+        bind(issuer, subject, tenant);
         var campuses = db.sql("select id, name from campuses where tenant_id=? order by name,id")
                 .param(tenant).query((rs, n) -> new Campus(rs.getObject(1, UUID.class), rs.getString(2))).list();
         return new Workspace(tenant, campuses);

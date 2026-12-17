@@ -47,7 +47,7 @@ class LoginSecurity {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/api/v1/environment", "/v3/api-docs/**", "/swagger-ui/**",
                         "/swagger-ui.html", "/api/login/start/**", "/api/login/callback/**").permitAll()
-                .requestMatchers("/api/v1/me", "/api/v1/me/active-institution", "/api/v1/workspace", "/api/v1/csrf").authenticated()
+                .requestMatchers("/api/v1/**").authenticated()
                 .anyRequest().denyAll())
             .requestCache(cache -> cache.disable())
             .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

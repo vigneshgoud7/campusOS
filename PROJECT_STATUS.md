@@ -1,6 +1,21 @@
 # CampusOS project status
 
-**Phases 1–3 approved. Phase 4 implemented and verified · awaiting review · 16 December 2026.**
+**Phases 1 through 4 approved. Phase 5 is ready for review, 17 December 2026.**
+
+## Phase 5 delivery
+
+The Administration screens manage campuses, departments, clubs, laboratories, memberships and scoped role grants. Flyway V7 adds home-campus membership assignment and grant revocation history. Each change checks the selected institution, active membership and current delegation, then records an audit event in the same transaction.
+
+| Verification | Observed outcome |
+|---|---|
+| Admin screens | A fictional administrator signed in through Keycloak with a password and one-time code, created a campus and member, then issued and revoked a laboratory grant through the browser. |
+| Cross-campus access | Reducing the caller's authority to one campus during the session immediately limited the directory. Requests to edit the other campus, create a club there, change a membership or grant a role across campus boundaries received 403. |
+| Grant limits | Tested all nine assignable roles. The API rejected self-grants, invalid scope types, duplicates, institution and platform administrator appointments, and a write without CSRF. A two-day campus delegation could issue a one-day operational grant. It could not issue a permanent grant or appoint another campus administrator. PostgreSQL contained ten grant-issue audit events for the test institution. |
+| Regression | Java verification against PostgreSQL and the TypeScript production build passed. All eight browser checks passed against the local stack with identity, revocation and administrator checks enabled. |
+
+**Policy for review.** Memberships have one fixed home campus. Institution administrators manage memberships and may appoint campus administrators, heads of department and auditors. Campus administrators may delegate operational roles within their campus and expiry. Platform and institution administrator appointments are provisioned separately. The [review instructions](README.md#review-the-administration-screens) describe both local administrator scopes.
+
+**Review gate.** Phase 5 awaits approval before Phase 6.
 
 ## Phase 4 delivery
 
@@ -16,7 +31,7 @@ The browser signs in to Keycloak through Spring Security's confidential OIDC cli
 
 The [setup and test commands](README.md) cover the opt-in fictional fixtures and the seven browser smoke tests. Local development uses a single API instance with a 30-minute idle timeout. Restarting it ends its sessions. Keycloak uses a disposable development store and password recovery stays in the loopback mailbox. Deployment with external HTTPS, shared sessions and institutional mail remains future work.
 
-**Review boundary.** Phase 5 organization and role management awaits approval.
+**Review outcome.** Phase 4 was approved for progression to Phase 5.
 
 ## Phase 3 delivery
 

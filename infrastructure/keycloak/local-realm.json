@@ -4,63 +4,175 @@
   "sslRequired": "none",
   "registrationAllowed": false,
   "resetPasswordAllowed": true,
-  "smtpServer": { "host": "recovery-mail", "port": "1025", "from": "identity@example.invalid" },
-  "roles": { "realm": [{ "name": "campusos-privileged" }] },
+  "smtpServer": {
+    "host": "recovery-mail",
+    "port": "1025",
+    "from": "identity@example.invalid"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "campusos-privileged"
+      }
+    ]
+  },
   "browserFlow": "CampusOS browser",
-  "authenticatorConfig": [{
-    "alias": "privileged otp",
-    "config": { "forceOtpRole": "campusos-privileged", "defaultOtpOutcome": "skip" }
-  }],
-  "authenticationFlows": [{
-    "alias": "CampusOS browser", "providerId": "basic-flow", "topLevel": true,
-    "authenticationExecutions": [
-      { "authenticator": "auth-cookie", "requirement": "ALTERNATIVE", "priority": 10 },
-      { "flowAlias": "CampusOS forms", "authenticatorFlow": true, "requirement": "ALTERNATIVE", "priority": 20 }
-    ]
-  }, {
-    "alias": "CampusOS forms", "providerId": "basic-flow", "topLevel": false,
-    "authenticationExecutions": [
-      { "authenticator": "auth-username-password-form", "requirement": "REQUIRED", "priority": 10 },
-      { "authenticator": "auth-conditional-otp-form", "authenticatorConfig": "privileged otp", "requirement": "REQUIRED", "priority": 20 }
-    ]
-  }],
-  "clients": [{
-    "clientId": "campusos-web",
-    "publicClient": false,
-    "secret": "${CAMPUSOS_OIDC_SECRET}",
-    "standardFlowEnabled": true,
-    "directAccessGrantsEnabled": false,
-    "redirectUris": ["http://127.0.0.1:18080/api/login/callback/keycloak"],
-    "attributes": {
-      "pkce.code.challenge.method": "S256",
-      "post.logout.redirect.uris": "http://127.0.0.1:18080/"
+  "authenticatorConfig": [
+    {
+      "alias": "privileged otp",
+      "config": {
+        "forceOtpRole": "campusos-privileged",
+        "defaultOtpOutcome": "skip"
+      }
     }
-  }, {
-    "clientId": "campusos-probe",
-    "enabled": true,
-    "publicClient": true,
-    "standardFlowEnabled": true,
-    "directAccessGrantsEnabled": false,
-    "redirectUris": ["http://127.0.0.1:18080/oidc-smoke-callback"],
-    "attributes": { "pkce.code.challenge.method": "S256" }
-  }],
-  "users": [{
-    "id": "0e36dc90-8cb0-4c38-8a12-0032464a1001",
-    "username": "local-probe",
-    "firstName": "Local",
-    "lastName": "Probe",
-    "email": "probe@example.invalid",
-    "emailVerified": true,
-    "enabled": true,
-    "credentials": [{ "type": "password", "value": "${CAMPUSOS_SMOKE_PASSWORD}", "temporary": false }]
-  }, {
-    "username": "local-recovery-probe",
-    "firstName": "Recovery", "lastName": "Probe", "email": "recovery@example.invalid",
-    "enabled": true, "emailVerified": true
-  }, {
-    "username": "local-mfa-probe",
-    "firstName": "Enrollment", "lastName": "Probe", "email": "enrollment@example.invalid",
-    "enabled": true, "emailVerified": true, "realmRoles": ["campusos-privileged"],
-    "credentials": [{ "type": "password", "value": "${CAMPUSOS_MFA_PROBE_PASSWORD}", "temporary": false }]
-  }]
+  ],
+  "authenticationFlows": [
+    {
+      "alias": "CampusOS browser",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE",
+          "priority": 10
+        },
+        {
+          "flowAlias": "CampusOS forms",
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20
+        }
+      ]
+    },
+    {
+      "alias": "CampusOS forms",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "requirement": "REQUIRED",
+          "priority": 10
+        },
+        {
+          "authenticator": "auth-conditional-otp-form",
+          "authenticatorConfig": "privileged otp",
+          "requirement": "REQUIRED",
+          "priority": 20
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "campusos-web",
+      "publicClient": false,
+      "secret": "${CAMPUSOS_OIDC_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:18080/api/login/callback/keycloak"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:18080/"
+      },
+      "protocolMappers": [
+        {
+          "name": "CampusOS identity roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "campusos_identity_roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "campusos-probe",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:18080/oidc-smoke-callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1001",
+      "username": "local-probe",
+      "firstName": "Local",
+      "lastName": "Probe",
+      "email": "probe@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_SMOKE_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "local-recovery-probe",
+      "firstName": "Recovery",
+      "lastName": "Probe",
+      "email": "recovery@example.invalid",
+      "enabled": true,
+      "emailVerified": true
+    },
+    {
+      "username": "local-mfa-probe",
+      "firstName": "Enrollment",
+      "lastName": "Probe",
+      "email": "enrollment@example.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "campusos-privileged"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_MFA_PROBE_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1005",
+      "username": "local-admin",
+      "firstName": "Campus",
+      "lastName": "Administrator",
+      "email": "admin@example.invalid",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "campusos-privileged"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_ADMIN_PASSWORD}",
+          "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Local test authenticator",
+          "secretData": "{\"value\": \"${CAMPUSOS_ADMIN_OTP}\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\"}"
+        }
+      ]
+    }
+  ]
 }
