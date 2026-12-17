@@ -1,6 +1,7 @@
 package org.campusos.workflow;
 
 import org.campusos.audit.AdminAudit;
+import org.campusos.reservation.ReservationDesk;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,15 +25,23 @@ public class WorkflowDesk {
                               String purpose, String note, List<Event> events) {}
     public record TaskView(UUID id, UUID executionId, UUID requestId, String node, Long version, String purpose, boolean unstaffed) {}
     public record DecisionEdit(Long expectedVersion, String outcome, String reason, String key) {}
-    public record Submission(UUID definitionId, UUID departmentId, UUID clubId, String purpose, String note, String key, Long expectedVersion) {}
+    public record Submission(UUID definitionId, UUID departmentId, UUID clubId, String purpose, String note, String key, Long expectedVersion,
+                             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                             ReservationDesk.Slot booking) {
+        public Submission(UUID definitionId, UUID departmentId, UUID clubId, String purpose, String note, String key, Long expectedVersion) {
+            this(definitionId,departmentId,clubId,purpose,note,key,expectedVersion,null);
+        }
+    }
 
     private final JdbcClient db;
     private final ObjectMapper mapper;
     private final AdminAudit audit;
-    public WorkflowDesk(JdbcClient db, ObjectMapper mapper, AdminAudit audit) {
+    private final ReservationDesk reservations;
+    public WorkflowDesk(JdbcClient db, ObjectMapper mapper, AdminAudit audit, ReservationDesk reservations) {
         this.db = db;
         this.mapper = mapper;
         this.audit = audit;
+        this.reservations = reservations;
     }
 
     public List<Definition> list(UUID tenant, boolean drafts) {
@@ -107,13 +116,17 @@ public class WorkflowDesk {
                     insert into requests(tenant_id,requester_id,workflow_version_id,club_id,state,version)
                     values (?,?,?,?,'IN_REVIEW',0) returning id
                     """).params(tenant, actor, published.id(), body.clubId()).query(UUID.class).single();
+            if (body.booking()!=null) {
+                reservations.request(tenant,request,body.definitionId(),body.booking());
+                ((ObjectNode)snapshot).set("booking",mapper.valueToTree(body.booking()));
+            }
             UUID revision = db.sql("""
                     insert into request_revisions(tenant_id,request_id,number,snapshot) values (?,?,1,?::jsonb) returning id
                     """).params(tenant, request, snapshot.toString()).query(UUID.class).single();
             UUID instance = db.sql("""
                     insert into workflow_instances(tenant_id,request_id,state,version) values (?,?,'RUNNING',0) returning id
                     """).params(tenant, request).query(UUID.class).single();
-            advance(tenant, actor, request, instance, revision, graph, ApprovalGraph.start(graph), snapshot, reviewers);
+            advance(tenant, actor, actor, request, instance, revision, graph, ApprovalGraph.start(graph), snapshot, reviewers);
             audit.record(tenant, actor, "REQUEST_SUBMITTED", "REQUEST", request, published.number());
             return detail(tenant, actor, request, true);
         });
@@ -128,6 +141,9 @@ public class WorkflowDesk {
             if (body.clubId() != null && !body.clubId().equals(request.clubId())) throw ApprovalGraph.invalid("The request club is fixed");
             JsonNode snapshot = snapshot(request.departmentId(), request.clubId(),
                     body.purpose() != null ? body.purpose() : request.purpose(), body.note());
+            if (body.booking()!=null) throw ApprovalGraph.invalid("The submitted booking interval is fixed");
+            var original=mapper.readTree(request.snapshot()).get("booking");
+            if (original!=null) ((ObjectNode)snapshot).set("booking",original);
             var published = publication(tenant, request.workflowVersionId());
             var graph = ApprovalGraph.read(mapper.readValue(published.graph(), JsonNode.class));
             int number = db.sql("select coalesce(max(number),0)+1 from request_revisions where tenant_id=? and request_id=?")
@@ -139,7 +155,7 @@ public class WorkflowDesk {
             db.sql("update workflow_instances set state='RUNNING', version=version+1 where tenant_id=? and request_id=?")
                     .params(tenant, requestId).update();
             UUID instance = request.instanceId();
-            advance(tenant, actor, requestId, instance, revision, graph, ApprovalGraph.start(graph), snapshot, reviewers);
+            advance(tenant, actor, actor, requestId, instance, revision, graph, ApprovalGraph.start(graph), snapshot, reviewers);
             audit.record(tenant, actor, "REQUEST_RESUBMITTED", "REQUEST", requestId, number);
             return detail(tenant, actor, requestId, true);
         });
@@ -195,11 +211,12 @@ public class WorkflowDesk {
                             .params(tenant, task.instanceId()).update();
                 }
                 case "REJECT" -> {
+                    reservations.reject(tenant,task.requestId());
                     db.sql("update requests set state='REJECTED', version=version+1 where tenant_id=? and id=?").params(tenant, task.requestId()).update();
                     db.sql("update workflow_instances set state='REJECTED', version=version+1 where tenant_id=? and id=?")
                             .params(tenant, task.instanceId()).update();
                 }
-                default -> advance(tenant, request.requesterId(), task.requestId(), task.instanceId(), task.revisionId(),
+                default -> advance(tenant, actor, request.requesterId(), task.requestId(), task.instanceId(), task.revisionId(),
                         graph, ApprovalGraph.successor(graph, task.nodeKey(), snapshot), snapshot, reviewers);
             }
             audit.record(tenant, actor, "TASK_DECIDED", "APPROVAL_TASK", taskId, edit.outcome());
@@ -269,20 +286,21 @@ public class WorkflowDesk {
                 .params(tenant, actor).query(UUID.class).list().stream().map(id -> detail(tenant, actor, id, true)).toList();
     }
 
-    private void advance(UUID tenant, UUID requester, UUID request, UUID instance, UUID revision, ApprovalGraph.Document graph,
+    private void advance(UUID tenant, UUID actor, UUID requester, UUID request, UUID instance, UUID revision, ApprovalGraph.Document graph,
                          String nodeId, JsonNode snapshot, ReviewerLookup reviewers) {
         var node = graph.node(nodeId);
         switch (node.type()) {
-            case "START" -> advance(tenant, requester, request, instance, revision, graph,
+            case "START" -> advance(tenant, actor, requester, request, instance, revision, graph,
                     ApprovalGraph.successor(graph, nodeId, snapshot), snapshot, reviewers);
             case "END", "ACTION" -> {
                 if ("ACTION".equals(node.type())) {
                     insertExecution(tenant, request, instance, revision, nodeId, "COMPLETED", snapshot);
-                    advance(tenant, requester, request, instance, revision, graph,
+                    advance(tenant, actor, requester, request, instance, revision, graph,
                             ApprovalGraph.successor(graph, nodeId, snapshot), snapshot, reviewers);
                     return;
                 }
-                db.sql("update requests set state='COMPLETED', version=version+1 where tenant_id=? and id=?").params(tenant, request).update();
+                String state=reservations.finish(tenant,request,actor);
+                db.sql("update requests set state=?, version=version+1 where tenant_id=? and id=?").params(state,tenant,request).update();
                 db.sql("update workflow_instances set state='COMPLETED', version=version+1 where tenant_id=? and id=?")
                         .params(tenant, instance).update();
             }
@@ -290,7 +308,7 @@ public class WorkflowDesk {
                 ObjectNode evaluation = mapper.createObjectNode();
                 evaluation.put("next", ApprovalGraph.successor(graph, nodeId, snapshot));
                 insertExecution(tenant, request, instance, revision, nodeId, "COMPLETED", evaluation);
-                advance(tenant, requester, request, instance, revision, graph,
+                advance(tenant, actor, requester, request, instance, revision, graph,
                         ApprovalGraph.successor(graph, nodeId, snapshot), snapshot, reviewers);
             }
             case "REVIEW" -> {
@@ -375,10 +393,14 @@ public class WorkflowDesk {
         }
         RequestView result = command.get();
         db.sql("""
-                update idempotency_records set http_status=200, result=?::jsonb
+                update idempotency_records set http_status=?, result=?::jsonb
                 where tenant_id=? and actor_id=? and operation=? and client_key=?
-                """).params(mapper.writeValueAsString(result), tenant, actor, operation, key.strip()).update();
+                """).params(commandStatus(result, operation.equals("REQUEST_SUBMIT") ? 201 : 200), mapper.writeValueAsString(result), tenant, actor, operation, key.strip()).update();
         return result;
+    }
+
+    public static int commandStatus(RequestView result, int success) {
+        return "ALLOCATION_CONFLICT".equals(result.state()) ? 409 : success;
     }
 
     private String fingerprint(Object body) { return mapper.writeValueAsString(body); }

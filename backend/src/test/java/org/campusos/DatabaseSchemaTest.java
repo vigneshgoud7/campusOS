@@ -42,7 +42,7 @@ class DatabaseSchemaTest {
             admin.commit();
         }
         flyway = config.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(6);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
@@ -56,7 +56,13 @@ class DatabaseSchemaTest {
         var source = new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection, true);
         var jdbc=org.springframework.jdbc.core.simple.JdbcClient.create(source);
         var mapper=tools.jackson.databind.json.JsonMapper.builder().build();
-        return new org.campusos.workflow.WorkflowDesk(jdbc, mapper, new org.campusos.audit.AdminAudit(jdbc,mapper));
+        return new org.campusos.workflow.WorkflowDesk(jdbc, mapper, new org.campusos.audit.AdminAudit(jdbc,mapper), reservations(connection));
+    }
+
+    private static org.campusos.reservation.ReservationDesk reservations(Connection connection) {
+        var jdbc=org.springframework.jdbc.core.simple.JdbcClient.create(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));
+        var mapper=tools.jackson.databind.json.JsonMapper.builder().build();
+        return new org.campusos.reservation.ReservationDesk(jdbc,mapper,new org.campusos.audit.AdminAudit(jdbc,mapper));
     }
 
     @Test
@@ -319,6 +325,58 @@ class DatabaseSchemaTest {
             assertThat(plan).contains("Execution Time");
             String evidence = System.getenv("CAMPUSOS_PLAN_FILE");
             if (evidence != null) Files.writeString(Path.of(evidence), plan);
+        }
+    }
+
+    @Test
+    void failedOutboxInsertRollsBackFinalApprovalAndAllocation() throws SQLException {
+        UUID tenant=alderInstitution;
+        UUID reviewer, task, request;
+        var json=tools.jackson.databind.json.JsonMapper.builder().build();
+        try (var db=runtime()) {
+            context(db,tenant);
+            var lab=lab(db);
+            reviewer=lab(db).member();
+            var desk=workflow(db);
+            UUID definition=desk.create(tenant,"Rollback test",null);
+            desk.publishGraph(tenant,reviewer,definition,0,json.readTree(org.campusos.workflow.ApprovalGraph.DEFAULT.replace("DEPARTMENT","INSTITUTION")));
+            var rule=new org.campusos.reservation.ReservationDesk.Rules(definition,0,24,90,0,30);
+            UUID resource=reservations(db).create(tenant,reviewer,new org.campusos.reservation.ReservationDesk.ResourceEdit(
+                    campus(db,tenant),null,null,"Camera","EQUIPMENT",1,rule));
+            var start=java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(2).atTime(8,0).atOffset(java.time.ZoneOffset.UTC);
+            var booking=new org.campusos.reservation.ReservationDesk.Slot(resource,start,start.plusMinutes(30));
+            var submitted=desk.submit(tenant,lab.member(),new org.campusos.workflow.WorkflowDesk.Submission(
+                    definition,null,null,"Borrow camera",null,"rollback-submit",null,booking),(r,s,d,c,o,a)->reviewer);
+            request=submitted.id();
+            task=desk.inbox(tenant,reviewer,false).getFirst().id();
+            db.commit();
+        }
+        // The trigger belongs only to the disposable test schema. Other sessions do not set this flag.
+        try(var owner=connect("campusos_migrator","CAMPUSOS_MIGRATION_PASSWORD"); var ddl=owner.createStatement()) {
+            ddl.execute("""
+                    create function fail_booking_event() returns trigger language plpgsql as $$
+                    begin
+                       if current_setting('campusos.test_failure',true)='on' then raise exception 'injected outbox failure'; end if;
+                       return new;
+                    end; $$;
+                    create trigger fail_booking_event before insert on outbox_events for each row execute function fail_booking_event()
+                    """);
+            owner.commit();
+        }
+        try(var db=runtime()) {
+            context(db,tenant);
+            value(db,"select set_config('campusos.test_failure','on',true)");
+            var edit=new org.campusos.workflow.WorkflowDesk.DecisionEdit(0L,"APPROVE",null,"rollback-decision");
+            assertThrows(org.springframework.dao.DataAccessException.class,
+                    ()->workflow(db).decide(tenant,reviewer,task,edit,(r,s,d,c,o,a)->reviewer));
+            db.rollback();
+            context(db,tenant);
+            assertThat(value(db,"select state from requests where id=?",request)).isEqualTo("IN_REVIEW");
+            assertThat(value(db,"select count(*) from decisions where task_id=?",task)).isEqualTo("0");
+            assertThat(value(db,"select count(*) from allocations where reservation_id=(select id from reservations where request_id=?)",request)).isEqualTo("0");
+            assertThat(value(db,"select count(*) from audit_events where target_id=(select id from reservations where request_id=?)",request)).isEqualTo("0");
+            assertThat(workflow(db).decide(tenant,reviewer,task,edit,(r,s,d,c,o,a)->reviewer).state()).isEqualTo("CONFIRMED");
+            db.commit();
         }
     }
 

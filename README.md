@@ -82,6 +82,21 @@ $env:CAMPUSOS_TEST_WORKFLOW = '1'
 npm --prefix frontend run test:smoke -- workflow.spec.ts
 ```
 
+### Review a reservation
+
+In **Resources and reservations**, an administrator can add a campus resource and select a published approval workflow. A scoped manager can revise its daily opening hours, maximum duration, minimum notice and advance booking horizon. Select a resource to view its availability or submit a booking. Enter times with an explicit offset, for example `2027-01-12T10:00+05:30`. Calendar intervals use the displayed campus time zone.
+
+Complete the reviews in **Review inbox**. Use **Reservations** to check the result or cancel an eligible booking. A manager can record an outage, see affected bookings, check equipment out during its slot, record damage and check it back in. The availability calendar masks requester and booking details.
+
+With the local Compose stack and demo fixtures running, these commands exercise the 100-request HTTP race and the PostgreSQL rollback and constraint tests.
+
+```powershell
+$env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'
+$env:CAMPUSOS_TEST_BOOKING = '1'
+npm --prefix frontend run test:smoke -- reservation.spec.ts
+docker compose --profile verify run --build --rm verify
+```
+
 ## Troubleshooting
 
 - **No Docker connection.** Start Docker Desktop and select the Linux engine. Check `docker version` for both client and server.

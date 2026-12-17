@@ -27,29 +27,19 @@ class WorkflowController {
     record DraftEdit(String name, UUID departmentId, JsonNode graph, Long expectedVersion) {}
     record PublishEdit(JsonNode graph, Long expectedVersion) {}
 
-    private final TransactionTemplate transactions;
-    private final InstitutionAccess identity;
+    private final TenantCommand command;
     private final ScopedRoles roles;
     private final OrganizationDirectory units;
     private final WorkflowDesk desk;
     private final AdminAudit audit;
 
-    WorkflowController(TransactionTemplate transactions, InstitutionAccess identity, ScopedRoles roles,
+    WorkflowController(TenantCommand command, ScopedRoles roles,
                        OrganizationDirectory units, WorkflowDesk desk, AdminAudit audit) {
-        this.transactions = transactions;
-        this.identity = identity;
+        this.command = command;
         this.roles = roles;
         this.units = units;
         this.desk = desk;
         this.audit = audit;
-    }
-
-    private <T> T inTenant(OidcUser user, HttpSession session, UUID tenant, Function<UUID, T> operation) {
-        synchronized (WebUtils.getSessionMutex(session)) {
-            if (!tenant.equals(session.getAttribute("activeInstitution")))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Institution selection changed");
-            return transactions.execute(tx -> operation.apply(identity.bind(user.getIssuer().toString(), user.getSubject(), tenant)));
-        }
     }
 
     private AdminAuthority publisher(OidcUser user, UUID tenant, UUID member, UUID departmentId) {
@@ -90,7 +80,7 @@ class WorkflowController {
 
     @GetMapping("/workflows")
     Catalog workflows(@AuthenticationPrincipal OidcUser user, HttpSession session, @RequestHeader("X-Institution-Id") UUID tenant) {
-        return inTenant(user, session, tenant, member -> {
+        return command.run(user, session, tenant, member -> {
             var authority = privileged(user) ? roles.findAuthority(tenant, member) : java.util.Optional.<AdminAuthority>empty();
             if (authority.isEmpty()) return new Catalog(false, desk.list(tenant, false));
             var actor = authority.get();
@@ -106,7 +96,7 @@ class WorkflowController {
     @PostMapping("/workflows")
     UUID create(@AuthenticationPrincipal OidcUser user, HttpSession session, @RequestHeader("X-Institution-Id") UUID tenant,
                 @RequestBody DraftEdit edit) {
-        return inTenant(user, session, tenant, member -> {
+        return command.run(user, session, tenant, member -> {
             var actor = publisher(user, tenant, member, edit.departmentId());
             UUID id = desk.create(tenant, edit.name(), edit.departmentId());
             audit.record(tenant, actor.member(), "WORKFLOW_CREATED", "WORKFLOW", id, edit.name());
@@ -117,7 +107,7 @@ class WorkflowController {
     @PostMapping("/workflows/{id}/draft")
     void draft(@AuthenticationPrincipal OidcUser user, HttpSession session, @RequestHeader("X-Institution-Id") UUID tenant,
                @PathVariable UUID id, @RequestBody DraftEdit edit) {
-        inTenant(user, session, tenant, member -> {
+        command.run(user, session, tenant, member -> {
             publisher(user, tenant, member, departmentOf(tenant, id));
             if (edit.expectedVersion() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supply the draft version");
             desk.saveDraft(tenant, id, edit.expectedVersion(), edit.graph());
@@ -129,7 +119,7 @@ class WorkflowController {
     WorkflowDesk.Publication publish(@AuthenticationPrincipal OidcUser user, HttpSession session,
                                      @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID id,
                                      @RequestBody PublishEdit edit) {
-        return inTenant(user, session, tenant, member -> {
+        return command.run(user, session, tenant, member -> {
             var actor = publisher(user, tenant, member, departmentOf(tenant, id));
             if (edit.expectedVersion() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supply the draft version");
             var publication = desk.publishGraph(tenant, member, id, edit.expectedVersion(), edit.graph());
@@ -141,40 +131,41 @@ class WorkflowController {
     @GetMapping("/requests")
     List<WorkflowDesk.RequestView> requests(@AuthenticationPrincipal OidcUser user, HttpSession session,
                                             @RequestHeader("X-Institution-Id") UUID tenant) {
-        return inTenant(user, session, tenant, member -> desk.mine(tenant, member));
+        return command.run(user, session, tenant, member -> desk.mine(tenant, member));
     }
 
     @GetMapping("/requests/{id}")
     WorkflowDesk.RequestView request(@AuthenticationPrincipal OidcUser user, HttpSession session,
                                      @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID id) {
-        return inTenant(user, session, tenant, member ->
+        return command.run(user, session, tenant, member ->
                 desk.detail(tenant, member, id, institutionPublisher(user, tenant, member)));
     }
 
     @PostMapping("/requests")
-    @ResponseStatus(HttpStatus.CREATED)
-    WorkflowDesk.RequestView submit(@AuthenticationPrincipal OidcUser user, HttpSession session,
+    org.springframework.http.ResponseEntity<WorkflowDesk.RequestView> submit(@AuthenticationPrincipal OidcUser user, HttpSession session,
                                     @RequestHeader("X-Institution-Id") UUID tenant, @RequestBody WorkflowDesk.Submission body) {
-        return inTenant(user, session, tenant, member -> desk.submit(tenant, member, body, reviewers(tenant)));
+        var result=command.run(user, session, tenant, member -> desk.submit(tenant, member, body, reviewers(tenant)));
+        return org.springframework.http.ResponseEntity.status(WorkflowDesk.commandStatus(result,201)).body(result);
     }
 
     @PostMapping("/requests/{id}/resubmissions")
-    WorkflowDesk.RequestView resubmit(@AuthenticationPrincipal OidcUser user, HttpSession session,
+    org.springframework.http.ResponseEntity<WorkflowDesk.RequestView> resubmit(@AuthenticationPrincipal OidcUser user, HttpSession session,
                                       @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID id,
                                       @RequestBody WorkflowDesk.Submission body) {
-        return inTenant(user, session, tenant, member -> desk.resubmit(tenant, member, id, body, reviewers(tenant)));
+        var result=command.run(user, session, tenant, member -> desk.resubmit(tenant, member, id, body, reviewers(tenant)));
+        return org.springframework.http.ResponseEntity.status(WorkflowDesk.commandStatus(result,200)).body(result);
     }
 
     @GetMapping("/tasks")
     List<WorkflowDesk.TaskView> tasks(@AuthenticationPrincipal OidcUser user, HttpSession session,
                                       @RequestHeader("X-Institution-Id") UUID tenant) {
-        return inTenant(user, session, tenant, member -> desk.inbox(tenant, member, institutionPublisher(user, tenant, member)));
+        return command.run(user, session, tenant, member -> desk.inbox(tenant, member, institutionPublisher(user, tenant, member)));
     }
 
     @PostMapping("/tasks/waiting/{id}/assign")
     void assign(@AuthenticationPrincipal OidcUser user, HttpSession session,
                 @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID id) {
-        inTenant(user, session, tenant, member -> {
+        command.run(user, session, tenant, member -> {
             publisher(user, tenant, member, null);
             desk.assignWaiting(tenant, id, reviewers(tenant));
             audit.record(tenant, member, "REVIEW_ASSIGNED", "NODE_EXECUTION", id, id);
@@ -183,10 +174,11 @@ class WorkflowController {
     }
 
     @PostMapping("/tasks/{id}/decisions")
-    WorkflowDesk.RequestView decide(@AuthenticationPrincipal OidcUser user, HttpSession session,
+    org.springframework.http.ResponseEntity<WorkflowDesk.RequestView> decide(@AuthenticationPrincipal OidcUser user, HttpSession session,
                                     @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID id,
                                     @RequestBody WorkflowDesk.DecisionEdit edit) {
-        return inTenant(user, session, tenant, member -> desk.decide(tenant, member, id, edit, reviewers(tenant)));
+        var result=command.run(user, session, tenant, member -> desk.decide(tenant, member, id, edit, reviewers(tenant)));
+        return org.springframework.http.ResponseEntity.status(WorkflowDesk.commandStatus(result,200)).body(result);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

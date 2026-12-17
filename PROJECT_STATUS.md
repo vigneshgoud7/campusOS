@@ -1,6 +1,22 @@
 # CampusOS project status
 
-**Phases 1 through 5 approved. Phase 6 is ready for review, 17 December 2026.**
+**Phases 1 through 6 approved. Phase 7 is ready for review.**
+
+## Phase 7 delivery
+
+Members can search the resource catalog, inspect booking limits and view a campus-time calendar of booked intervals and outages. A request pins the resource policy and workflow publication at submission. Pending reviews consume no capacity. Final approval locks the resource and attempts one exclusive allocation. The decision, reservation result, audit event, outbox record and idempotency result commit together.
+
+| Check | Observed result |
+|---|---|
+| 100 competing requests | Six signed-in reviewer sessions sent 100 final approvals for the same resource and interval. One returned HTTP 200 and 99 returned HTTP 409. PostgreSQL retained all 100 decisions, one active allocation, one confirmation audit event and one confirmation outbox event. A replay of a losing command returned its original conflict. |
+| Boundaries and policy revisions | An adjacent booking succeeded. Cancelling the winner released the interval for another request. Tightening the duration limit rejected a new submission while previously submitted requests retained their original policy. |
+| Outage conflicts | The calendar exposed only interval and availability type. An outage preserved the existing booking and recorded its impact. A new booking inside the outage failed even after cancellation of the affected reservation. A booking starting at the outage's end succeeded. A concurrent outage and final approval produced a result consistent with their commit order. |
+| Rollback and custody | Injecting an outbox failure during final approval rolled back the decision, allocation and audit write. Retrying the command succeeded. Checkout, damage and return each recorded a custody event. |
+| Verification environment | All 13 Java tests passed on native PostgreSQL 18.7 and 15.17 using Java 25. The TypeScript/Vite production build passed. The authenticated booking and workflow tests used Edge, Keycloak 26.6.1 and PostgreSQL 18.7. Docker Desktop returned an engine error, so the services ran directly on loopback. |
+
+**Pilot policy.** Capacity describes the resource. Each confirmed booking occupies the whole resource. Opening hours use the campus time zone and booking commands require explicit offsets. An owner or scoped manager can cancel a pending or confirmed reservation. Managers record custody and fixed-interval outages. Outbox delivery and the maintenance ticket lifecycle have later delivery gates. [Local review instructions](README.md#review-a-reservation)
+
+**Review gate.** Phase 7 awaits approval before Phase 8.
 
 ## Phase 6 delivery
 
@@ -16,7 +32,7 @@ Administrators can edit a workflow graph, save a draft and publish an immutable 
 
 The editor accepts graph JSON. The pilot evaluator supports single-review tasks, purpose equality and inequality conditions, and the COMPLETE action. Department workflows use the department's campus for campus review routing. Club reviews use the club on the submission. [Local workflow review instructions](README.md#review-a-workflow)
 
-**Review gate.** Phase 6 awaits approval before Phase 7.
+**Review outcome.** Phase 6 was approved for progression to Phase 7.
 
 ## Phase 5 delivery
 

@@ -22,3 +22,10 @@ select { padding: .7rem; font: inherit; border: 1px solid #839b90; border-radius
 .admin button + button { margin-left: .4rem; }
 button { background: #175a49; color: white; padding: .7rem 1rem; border: 0; border-radius: .35rem; cursor: pointer; font: inherit; }
 button:focus-visible { outline: 3px solid #3978c3; outline-offset: 3px; }
+
+.availability-chart { margin: 1rem 0; }
+.availability-row { display: grid; grid-template-columns: 4rem 1fr; align-items: center; gap: .5rem; }
+.availability-track { position: relative; height: .8rem; background: #edf3ef; border-radius: .25rem; overflow: hidden; }
+.availability-track i { position: absolute; top: 0; bottom: 0; }
+.availability-track .booked { background: #175a49; }
+.availability-track .outage { background: repeating-linear-gradient(45deg,#784117 0 3px,#dea580 3px 6px); }

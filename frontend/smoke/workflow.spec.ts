@@ -1,36 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
-import { createHmac, randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { expect, test } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { sql, signIn } from './localIdentity'
 
 test.skip(process.env.CAMPUSOS_TEST_WORKFLOW !== '1','Requires the fictional local identity and PostgreSQL fixtures')
 test.setTimeout(90_000)
-
-function sql(statement:string) {
-  const psql=process.env.CAMPUSOS_TEST_PSQL
-  const args=['-Xq','-v','ON_ERROR_STOP=1','-U','postgres','-d','campusos']
-  execFileSync(psql || 'docker',psql ? args : ['compose','exec','-T','db','psql',...args],{
-    cwd:'..',input:'set search_path=campusos,pg_catalog;\n'+statement,stdio:['pipe','pipe','pipe'],
-    env:{...process.env,PGPASSWORD:process.env.POSTGRES_PASSWORD},
-  })
-}
-
-async function signIn(page:Page,tenant:string,admin:boolean) {
-  await page.goto('/api/login/start/keycloak')
-  await page.locator('#username').fill(admin?'local-admin':'local-probe')
-  await page.locator('#password').fill((admin?process.env.CAMPUSOS_ADMIN_PASSWORD:process.env.CAMPUSOS_SMOKE_PASSWORD)!)
-  await page.locator('#kc-login').click()
-  if(admin) {
-    const clock=await page.request.get('/api/v1/environment')
-    const counter=Buffer.alloc(8)
-    counter.writeBigInt64BE(BigInt(Math.floor(Date.parse(clock.headers().date)/30000)))
-    const digest=createHmac('sha1',process.env.CAMPUSOS_ADMIN_OTP!).update(counter).digest()
-    const token=(digest.readUInt32BE(digest[19]&15)&0x7fffffff)%1000000
-    await page.locator('#otp').fill(token.toString().padStart(6,'0'))
-    await page.locator('#kc-login').click()
-  }
-  await Promise.all([page.waitForEvent('load'),page.getByLabel('Active institution').selectOption(tenant)])
-  await expect(page.getByRole('heading',{name:'Workflows',exact:true})).toBeVisible()
-}
 
 test('publish revisions, return and resubmit a pinned request, then approve it',async({page,browser})=>{
   process.loadEnvFile('../.env')

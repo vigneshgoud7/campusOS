@@ -84,6 +84,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resources"];
+        put?: never;
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources/{id}/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["policy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources/{id}/outages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["outage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["act"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["act_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests": {
         parameters: {
             query?: never;
@@ -244,6 +324,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resources/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/{id}": {
         parameters: {
             query?: never;
@@ -396,6 +508,58 @@ export interface components {
             note?: string;
             events?: components["schemas"]["Event"][];
         };
+        ResourceEdit: {
+            /** Format: uuid */
+            campusId?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: uuid */
+            laboratoryId?: string;
+            name?: string;
+            type?: string;
+            /** Format: int32 */
+            capacity?: number;
+            rules?: components["schemas"]["Rules"];
+        };
+        Rules: {
+            /** Format: uuid */
+            workflowId?: string;
+            /** Format: int32 */
+            opensAtHour?: number;
+            /** Format: int32 */
+            closesAtHour?: number;
+            /** Format: int32 */
+            maxMinutes?: number;
+            /** Format: int32 */
+            noticeMinutes?: number;
+            /** Format: int32 */
+            horizonDays?: number;
+        };
+        PolicyEdit: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            rules?: components["schemas"]["Rules"];
+        };
+        Closure: {
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            reason?: string;
+        };
+        Action: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            action?: string;
+        };
+        Slot: {
+            /** Format: uuid */
+            resourceId?: string;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+        };
         Submission: {
             /** Format: uuid */
             definitionId?: string;
@@ -408,6 +572,7 @@ export interface components {
             key?: string;
             /** Format: int64 */
             expectedVersion?: number;
+            booking?: components["schemas"]["Slot"];
         };
         Selection: {
             /** Format: uuid */
@@ -493,6 +658,50 @@ export interface components {
             version?: number;
             purpose?: string;
             unstaffed?: boolean;
+        };
+        Resource: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            campusId?: string;
+            campus?: string;
+            zone?: string;
+            name?: string;
+            type?: string;
+            /** Format: int32 */
+            capacity?: number;
+            /** Format: int64 */
+            version?: number;
+            /** Format: int64 */
+            revision?: number;
+            policy?: string;
+            manageable?: boolean;
+        };
+        Busy: {
+            kind?: string;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+        };
+        Booking: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            requestId?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            name?: string;
+            state?: string;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            owned?: boolean;
+            manageable?: boolean;
+            affected?: boolean;
         };
         EnvironmentStatus: {
             application?: string;
@@ -709,6 +918,162 @@ export interface operations {
             };
         };
     };
+    resources: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Resource"][];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    policy: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    outage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Closure"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    act: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Action"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    act_1: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Action"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     requests: {
         parameters: {
             query?: never;
@@ -746,8 +1111,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
-            201: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -983,6 +1348,55 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TaskView"][];
+                };
+            };
+        };
+    };
+    calendar: {
+        parameters: {
+            query: {
+                from: string;
+                until: string;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Busy"][];
+                };
+            };
+        };
+    };
+    bookings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Booking"][];
                 };
             };
         };

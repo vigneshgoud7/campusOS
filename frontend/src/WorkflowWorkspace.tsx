@@ -23,6 +23,9 @@ export default function WorkflowWorkspace({tenant, csrf}:{tenant:string; csrf:st
       body:JSON.stringify(body),
     })
     const text = await response.text()
+    if (response.status===409 && text && JSON.parse(text).state==='ALLOCATION_CONFLICT') {
+      throw new Error('Approval recorded. The reservation interval is unavailable. Refresh to see the updated task list.')
+    }
     if (!response.ok) throw new Error((text && JSON.parse(text).detail) || 'Request failed ('+response.status+'). Refresh and try again.')
     return JSON.parse(text || "null")
   },[tenant,csrf])
