@@ -1,5 +1,6 @@
 import ResourceWorkspace from './ResourceWorkspace'
 import WorkflowWorkspace from './WorkflowWorkspace'
+import MaintenanceWorkspace from './MaintenanceWorkspace'
 import { useEffect, useState } from 'react'
 import createClient from 'openapi-fetch'
 import type { components, paths } from './api/schema'
@@ -104,6 +105,8 @@ export default function InstitutionWorkspace() {
         tenant={view.account.activeInstitutionId} csrf={view.csrf} />}
       {view.account.activeInstitutionId && !busy && <ResourceWorkspace key={view.account.activeInstitutionId}
         tenant={view.account.activeInstitutionId} csrf={view.csrf} />}
+      {view.account.activeInstitutionId && !busy && <MaintenanceWorkspace key={view.account.activeInstitutionId + '-maint'}
+        tenant={view.account.activeInstitutionId} csrf={view.csrf} campuses={view.workspace?.campuses ?? []} />}
       <SignOut csrf={view.csrf} />
     </>}
   </section>

@@ -42,7 +42,7 @@ class DatabaseSchemaTest {
             admin.commit();
         }
         flyway = config.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(6);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(7);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
@@ -63,6 +63,17 @@ class DatabaseSchemaTest {
         var jdbc=org.springframework.jdbc.core.simple.JdbcClient.create(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));
         var mapper=tools.jackson.databind.json.JsonMapper.builder().build();
         return new org.campusos.reservation.ReservationDesk(jdbc,mapper,new org.campusos.audit.AdminAudit(jdbc,mapper));
+    }
+
+    private static org.campusos.maintenance.MaintenanceDesk maintenance(Connection connection) {
+        var jdbc=org.springframework.jdbc.core.simple.JdbcClient.create(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));
+        var mapper=tools.jackson.databind.json.JsonMapper.builder().build();
+        return new org.campusos.maintenance.MaintenanceDesk(jdbc,mapper,new org.campusos.audit.AdminAudit(jdbc,mapper));
+    }
+
+    private static org.campusos.authorization.ScopedRoles scopedRoles(Connection connection) {
+        var jdbc=org.springframework.jdbc.core.simple.JdbcClient.create(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true));
+        return new org.campusos.authorization.ScopedRoles(jdbc);
     }
 
     @Test
@@ -477,6 +488,158 @@ class DatabaseSchemaTest {
         try (var db = runtime()) {
             context(db, alderInstitution);
             assertThat(value(db, "select count(*) from allocations where resource_id=? and active", lab.resource())).isEqualTo("1");
+        }
+    }
+
+    @Test
+    void maintenanceLifecycleReopenOutageAndRestoredBooking() throws Exception {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        UUID tenant = alderInstitution;
+        UUID reporter, techNorth, techWest, campusNorth, campusWest, dept, lab, resource;
+        try (var admin = connect("postgres", "POSTGRES_PASSWORD")) {
+            var members = new ArrayList<UUID>();
+            for (int i = 0; i < 3; i++) {
+                var user = id(admin, "insert into users(issuer,subject) values ('maint-test',?) returning id", UUID.randomUUID().toString());
+                members.add(id(admin, "insert into memberships(tenant_id,user_id,status,display_name) values (?,?,'ACTIVE',?) returning id",
+                        tenant, user, "Member " + i));
+            }
+            reporter = members.get(0);
+            techNorth = members.get(1);
+            techWest = members.get(2);
+            campusNorth = id(admin, "insert into campuses(tenant_id,name,iana_zone) values (?,'North Maint','UTC') returning id", tenant);
+            campusWest = id(admin, "insert into campuses(tenant_id,name,iana_zone) values (?,'West Maint','UTC') returning id", tenant);
+            dept = id(admin, "insert into departments(tenant_id,campus_id,name) values (?,?,'Physics') returning id", tenant, campusNorth);
+            lab = id(admin, "insert into laboratories(tenant_id,department_id,name) values (?,?,'Optics Lab') returning id", tenant, dept);
+            admin.commit();
+        }
+        try (var db = runtime()) {
+            context(db, tenant);
+            var wf = workflow(db);
+            var res = reservations(db);
+            var maint = maintenance(db);
+            var roles = scopedRoles(db);
+            UUID def = wf.create(tenant, "Maintenance Booking WF", null);
+            wf.publishGraph(tenant, reporter, def, 0, json.readTree(org.campusos.workflow.ApprovalGraph.DEFAULT.replace("DEPARTMENT", "INSTITUTION")));
+            resource = res.create(tenant, reporter, new org.campusos.reservation.ReservationDesk.ResourceEdit(
+                    campusNorth, dept, lab, "Laser Bench", "LAB", 4,
+                    new org.campusos.reservation.ReservationDesk.Rules(def, 0, 24, 180, 0, 30)));
+            var jdbc = org.springframework.jdbc.core.simple.JdbcClient.create(new org.springframework.jdbc.datasource.SingleConnectionDataSource(db, true));
+            jdbc.sql("""
+                    insert into role_grants(tenant_id,membership_id,role_id,role_code,campus_id,valid_from)
+                    select ?,?,id,code,?,now() from roles where code='TECHNICIAN'
+                    """).params(tenant, techWest, campusWest).update();
+            jdbc.sql("""
+                    insert into role_grants(tenant_id,membership_id,role_id,role_code,laboratory_id,valid_from)
+                    select ?,?,id,code,?,now() from roles where code='TECHNICIAN'
+                    """).params(tenant, techNorth, lab).update();
+
+            assertThat(roles.isTechnician(tenant, campusNorth, lab, techNorth)).isTrue();
+            assertThat(roles.isTechnician(tenant, campusNorth, lab, techWest)).isFalse();
+            assertThat(roles.technicians(tenant, campusNorth, lab)).extracting(org.campusos.authorization.ScopedRoles.Technician::id)
+                    .containsExactly(techNorth);
+
+            var start = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusHours(2);
+            var slot = new org.campusos.reservation.ReservationDesk.Slot(resource, start, start.plusHours(1));
+            var existingBooking = wf.submit(tenant, reporter, new org.campusos.workflow.WorkflowDesk.Submission(
+                    def, null, null, "Existing booking", null, "maint-b1", 0L, slot), (r, s, d, c, req, cand) -> techNorth);
+            assertThat(existingBooking.state()).isEqualTo("IN_REVIEW");
+            var existingTask = wf.inbox(tenant, techNorth, false).getFirst();
+            assertThat(wf.decide(tenant, techNorth, existingTask.id(),
+                    new org.campusos.workflow.WorkflowDesk.DecisionEdit(0L, "APPROVE", null, "maint-d1"),
+                    (r, s, d, c, req, cand) -> techNorth).state()).isEqualTo("CONFIRMED");
+
+            var ticket = maint.create(tenant, reporter, new org.campusos.maintenance.MaintenanceDesk.TicketCreate(
+                    null, resource, null, "EQUIPMENT", "Laser alignment fault", "HIGH", "HIGH", "Beam drifted 3mm"));
+            var secondTicket = maint.create(tenant, reporter, new org.campusos.maintenance.MaintenanceDesk.TicketCreate(
+                    campusNorth, null, "Corridor B", "LIGHTING", "Emergency light flickering", "LOW", "LOW", null));
+            assertThat(ticket.state()).isEqualTo("OPEN");
+            assertThat(ticket.slaStatus()).isEqualTo("UNSET");
+
+            var lock = maint.lock(tenant, ticket.id());
+            ticket = maint.transition(tenant, reporter, lock, new org.campusos.maintenance.MaintenanceDesk.TicketTransition(
+                    0L, "TRIAGE", "HIGH", "CRITICAL", null, null, "Triaged for lab optics"));
+            assertThat(ticket.state()).isEqualTo("TRIAGED");
+            assertThat(ticket.dueAt()).isNotNull();
+            assertThat(ticket.slaStatus()).isEqualTo("ON_TRACK");
+
+            ticket = maint.transition(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(1L, "ESCALATE", null, null, null, null, "Class scheduled"));
+            assertThat(ticket.priority()).isEqualTo("URGENT");
+            assertThat(ticket.escalatedAt()).isNotNull();
+
+            ticket = maint.transition(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(2L, "ASSIGN", null, null, null, techNorth, "Assigned lab tech"));
+            assertThat(ticket.state()).isEqualTo("ASSIGNED");
+
+            ticket = maint.transition(tenant, techNorth, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(3L, "START", null, null, null, null, "Inspecting bench"));
+            assertThat(ticket.state()).isEqualTo("IN_PROGRESS");
+
+            UUID closureId = res.openOutage(tenant, reporter, resource, ticket.id(), null, null, "Safety interlock repair");
+            ticket = maint.recordClosureActivity(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    "TICKET_OUTAGE_ACTIVATED", "Outage activated: Safety interlock repair", closureId);
+            assertThat(ticket.closures()).hasSize(1);
+            assertThat(ticket.closures().getFirst().active()).isTrue();
+            assertThat(res.hasActiveTicketOutage(tenant, ticket.id())).isTrue();
+            assertThat(res.bookings(tenant, reporter, false)).anyMatch(b -> b.affected() && "CONFIRMED".equals(b.state()));
+            assertThat(value(db, "select count(*) from outbox_events where tenant_id=? and event_type='RESERVATION_OUTAGE_IMPACT'", tenant)).isEqualTo("1");
+
+            // A new booking during the ongoing outage must conflict, while existing confirmed booking stays preserved.
+            var blocked = wf.submit(tenant, reporter, new org.campusos.workflow.WorkflowDesk.Submission(
+                    def, null, null, "Blocked during outage", null, "maint-b2", 0L,
+                    new org.campusos.reservation.ReservationDesk.Slot(resource, start.plusHours(2), start.plusHours(3))),
+                    (r, s, d, c, req, cand) -> techNorth);
+            var blockedTask = wf.inbox(tenant, techNorth, false).getFirst();
+            assertThat(wf.decide(tenant, techNorth, blockedTask.id(),
+                    new org.campusos.workflow.WorkflowDesk.DecisionEdit(0L, "APPROVE", null, "maint-d2"),
+                    (r, s, d, c, req, cand) -> techNorth).state()).isEqualTo("ALLOCATION_CONFLICT");
+
+            ticket = maint.transition(tenant, techNorth, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(5L, "RESOLVE", null, null, null, null, "Recalibrated mirror mount"));
+            assertThat(ticket.state()).isEqualTo("RESOLVED");
+            assertThat(ticket.slaStatus()).isEqualTo("MET");
+
+            // Reopen preserves all prior events and clears active assignment until re-triaged.
+            ticket = maint.transition(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(6L, "REOPEN", null, null, null, null, "Drift recurred under load"));
+            assertThat(ticket.state()).isEqualTo("REOPENED");
+            assertThat(ticket.events()).hasSize(8);
+            ticket = maint.transition(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(7L, "TRIAGE", "URGENT", "CRITICAL", null, null, "Re-triaged"));
+            ticket = maint.transition(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(8L, "ASSIGN", null, null, null, techNorth, "Reassigned"));
+            ticket = maint.transition(tenant, techNorth, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(9L, "START", null, null, null, null, "Replacing mount"));
+            ticket = maint.transition(tenant, techNorth, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(10L, "RESOLVE", null, null, null, null, "Replaced mount"));
+
+            // Restore availability and close ticket. Verify a second ticket outage does not interfere when independent.
+            assertThat(res.restoreTicketOutages(tenant, reporter, ticket.id())).isEqualTo(1);
+            ticket = maint.recordClosureActivity(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    "TICKET_OUTAGE_RESTORED", "Availability restored", resource);
+            assertThat(res.hasActiveTicketOutage(tenant, ticket.id())).isFalse();
+            assertThat(ticket.closures().getFirst().active()).isFalse();
+            assertThat(res.bookings(tenant, reporter, false)).noneMatch(org.campusos.reservation.ReservationDesk.Booking::affected);
+            ticket = maint.transition(tenant, reporter, maint.lock(tenant, ticket.id()),
+                    new org.campusos.maintenance.MaintenanceDesk.TicketTransition(12L, "CLOSE", null, null, null, null, "Verified clean"));
+            assertThat(ticket.state()).isEqualTo("CLOSED");
+            assertThat(ticket.events()).hasSize(14);
+
+            // Booking after restoration succeeds.
+            var restoredSlot = new org.campusos.reservation.ReservationDesk.Slot(resource, start.plusHours(4), start.plusHours(5));
+            var afterRestore = wf.submit(tenant, reporter, new org.campusos.workflow.WorkflowDesk.Submission(
+                    def, null, null, "After restore", null, "maint-b3", 0L, restoredSlot),
+                    (r, s, d, c, req, cand) -> techNorth);
+            var afterTask = wf.inbox(tenant, techNorth, false).getFirst();
+            assertThat(wf.decide(tenant, techNorth, afterTask.id(),
+                    new org.campusos.workflow.WorkflowDesk.DecisionEdit(0L, "APPROVE", null, "maint-d3"),
+                    (r, s, d, c, req, cand) -> techNorth).state()).isEqualTo("CONFIRMED");
+
+            // Check SLA breach on an overdue open ticket.
+            jdbc.sql("update maintenance_tickets set due_at=now()-interval '1 hour' where tenant_id=? and id=?")
+                    .params(tenant, secondTicket.id()).update();
+            assertThat(maint.get(tenant, reporter, secondTicket.id()).slaStatus()).isEqualTo("BREACHED");
+            db.commit();
         }
     }
 }

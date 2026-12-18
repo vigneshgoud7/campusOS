@@ -20,6 +20,8 @@ select { padding: .7rem; font: inherit; border: 1px solid #839b90; border-radius
 .admin legend { font-weight: 650; }
 .admin input { padding: .7rem; border-radius: .35rem; border: 1px solid #839b90; font: inherit; }
 .admin button + button { margin-left: .4rem; }
+.ticket-card { border: 1px solid #cbd7ce; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+.ticket-card h3 { margin-top: 0; }
 button { background: #175a49; color: white; padding: .7rem 1rem; border: 0; border-radius: .35rem; cursor: pointer; font: inherit; }
 button:focus-visible { outline: 3px solid #3978c3; outline-offset: 3px; }
 

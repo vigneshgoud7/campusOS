@@ -1,6 +1,14 @@
 # CampusOS project status
 
-**Phases 1 through 6 approved. Phase 7 is ready for review.**
+**Phases 1 through 7 approved. Phase 8 is ready for review.**
+
+## Phase 8 delivery
+
+Implemented maintenance ticket intake, dispatcher and technician screens, SLA tracking and ticket-linked resource outages. The implementation handoff records 14 passing Java tests and a successful frontend production build.
+
+The maintenance browser test passed against the local Compose stack. It exercised technician eligibility, repair and reopening history, SLA breach visibility, and dispatcher verification. An outage flagged an existing confirmed booking and blocked a new overlapping booking with HTTP 409. Restoring availability cleared the impact flag and a new booking succeeded.
+
+**Review gate.** Phase 8 awaits approval before Phase 9.
 
 ## Phase 7 delivery
 
@@ -16,7 +24,7 @@ Members can search the resource catalog, inspect booking limits and view a campu
 
 **Pilot policy.** Capacity describes the resource. Each confirmed booking occupies the whole resource. Opening hours use the campus time zone and booking commands require explicit offsets. An owner or scoped manager can cancel a pending or confirmed reservation. Managers record custody and fixed-interval outages. Outbox delivery and the maintenance ticket lifecycle have later delivery gates. [Local review instructions](README.md#review-a-reservation)
 
-**Review gate.** Phase 7 awaits approval before Phase 8.
+**Review outcome.** Phase 7 was approved for progression to Phase 8.
 
 ## Phase 6 delivery
 

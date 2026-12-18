@@ -101,7 +101,7 @@ public class ReservationDesk {
         return db.sql("""
                 select kind,greatest(lower(slot),:start) as start,least(upper(slot),:end) as end from
                   (select 'BOOKED' as kind,slot from allocations where tenant_id=:tenant and resource_id=:resource and active
-                   union all select 'OUTAGE',slot from resource_closures where tenant_id=:tenant and resource_id=:resource) entries
+                   union all select 'OUTAGE',slot from resource_closures where tenant_id=:tenant and resource_id=:resource and restored_at is null) entries
                 where slot && tstzrange(:start,:end,'[)') order by start,kind
                 """).param("start",from).param("end",until).param("tenant",tenant).param("resource",resource).query(Busy.class).list();
     }
@@ -158,7 +158,7 @@ public class ReservationDesk {
                 select b.id,b.request_id,b.resource_id,r.name,b.state,b.version,lower(b.requested_slot) as start,
                 upper(b.requested_slot) as end,q.requester_id=:actor as owned,
                 exists(select from resource_closures c where c.tenant_id=b.tenant_id and c.resource_id=b.resource_id
-                    and c.slot && b.requested_slot and upper(b.requested_slot)>now()
+                    and c.restored_at is null and c.slot && b.requested_slot and upper(b.requested_slot)>now()
                     and b.state in ('CONFIRMED','CHECKED_OUT')) as affected,
                 """+MANAGES+" as manageable "+"""
                 from reservations b join requests q on (q.tenant_id,q.id)=(b.tenant_id,b.request_id)
@@ -195,7 +195,7 @@ public class ReservationDesk {
             }
             case "CHECK_OUT" -> {
                 if(!"CONFIRMED".equals(target.state()) || !target.inSlot()) throw stale();
-                if(db.sql("select exists(select from resource_closures where tenant_id=? and resource_id=? and slot @> clock_timestamp())")
+                if(db.sql("select exists(select from resource_closures where tenant_id=? and resource_id=? and restored_at is null and slot @> clock_timestamp())")
                         .params(tenant,target.resourceId()).query(Boolean.class).single()) throw stale();
                 next="CHECKED_OUT";
             }
@@ -217,14 +217,58 @@ public class ReservationDesk {
 
     public UUID close(UUID tenant,UUID actor,UUID resource,Closure closure) {
         interval(closure.start(),closure.end());
-        if(closure.reason()==null || closure.reason().isBlank()) throw invalid("Supply an outage reason");
-        UUID id=db.sql("insert into resource_closures(tenant_id,resource_id,slot,reason) values (?,?,tstzrange(?,?,'[)'),?) returning id")
-                .params(tenant,resource,closure.start(),closure.end(),closure.reason()).query(UUID.class).single();
-        var impacted=db.sql("select reservation_id from allocations where tenant_id=? and resource_id=? and active and slot && tstzrange(?,?,'[)')")
-                .params(tenant,resource,closure.start(),closure.end()).query(UUID.class).list();
+        return openOutage(tenant,actor,resource,null,closure.start(),closure.end(),closure.reason());
+    }
+
+    public UUID openOutage(UUID tenant,UUID actor,UUID resource,UUID ticketId,OffsetDateTime start,OffsetDateTime end,String reason) {
+        if(reason==null || reason.isBlank()) throw invalid("Supply an outage reason");
+        db.sql("select id from resources where tenant_id=? and id=? for update").params(tenant,resource)
+                .query(UUID.class).optional().orElseThrow(ReservationDesk::missing);
+        OffsetDateTime effectiveStart = start;
+        if(effectiveStart!=null && effectiveStart.getNano()%1000!=0) throw invalid("Supply start instant with valid precision");
+        if(end!=null) interval(effectiveStart,end);
+        UUID id = (effectiveStart==null
+                ? db.sql("insert into resource_closures(tenant_id,resource_id,ticket_id,slot,reason) values (?,?,?,tstzrange(clock_timestamp(),null::timestamptz,'[)'),?) returning id")
+                    .params(tenant,resource,ticketId,reason.strip())
+                : db.sql("insert into resource_closures(tenant_id,resource_id,ticket_id,slot,reason) values (?,?,?,tstzrange(?::timestamptz,?::timestamptz,'[)'),?) returning id")
+                    .params(tenant,resource,ticketId,effectiveStart,end,reason.strip()))
+                .query(UUID.class).single();
+        var impacted=db.sql("""
+                select a.reservation_id from allocations a join resource_closures c on (c.tenant_id,c.resource_id)=(a.tenant_id,a.resource_id)
+                where c.tenant_id=? and c.id=? and a.active and a.slot && c.slot
+                """).params(tenant,id).query(UUID.class).list();
         for(UUID booking:impacted) event(tenant,actor,booking,"RESERVATION_OUTAGE_IMPACT",Map.of("closureId",id));
         event(tenant,actor,resource,"RESOURCE_OUTAGE",Map.of("closureId",id,"affected",impacted.size()));
         return id;
+    }
+
+    public int restoreTicketOutages(UUID tenant,UUID actor,UUID ticketId) {
+        record OpenClosure(UUID id,UUID resourceId) {}
+        var closures=db.sql("""
+                select id,resource_id from resource_closures
+                where tenant_id=? and ticket_id=? and restored_at is null order by id for update
+                """).params(tenant,ticketId).query(OpenClosure.class).list();
+        if(closures.isEmpty()) return 0;
+        for(var closure:closures) {
+            db.sql("select id from resources where tenant_id=? and id=? for update").params(tenant,closure.resourceId()).query(UUID.class).single();
+            db.sql("""
+                    update resource_closures
+                    set slot = case when lower(slot) < clock_timestamp()
+                                    then tstzrange(lower(slot), clock_timestamp(), '[)')
+                                    else slot end,
+                        restored_at = clock_timestamp()
+                    where tenant_id=? and id=?
+                    """).params(tenant,closure.id()).update();
+            event(tenant,actor,closure.resourceId(),"RESOURCE_RESTORED",Map.of("closureId",closure.id(),"ticketId",ticketId));
+        }
+        return closures.size();
+    }
+
+    public boolean hasActiveTicketOutage(UUID tenant,UUID ticketId) {
+        return db.sql("""
+                select exists(select from resource_closures where tenant_id=? and ticket_id=?
+                  and restored_at is null and (upper_inf(slot) or upper(slot) > clock_timestamp()))
+                """).params(tenant,ticketId).query(Boolean.class).single();
     }
 
     private void event(UUID tenant,UUID actor,UUID id,String type,Object payload) {

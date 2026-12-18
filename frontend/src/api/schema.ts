@@ -52,6 +52,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["transition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreOutage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/outage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activateOutage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/decisions": {
         parameters: {
             query?: never;
@@ -93,7 +157,7 @@ export interface paths {
         };
         get: operations["resources"];
         put?: never;
-        post: operations["create_1"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -308,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks": {
         parameters: {
             query?: never;
@@ -475,6 +555,109 @@ export interface components {
             id?: string;
             /** Format: int64 */
             number?: number;
+        };
+        TicketCreate: {
+            /** Format: uuid */
+            campusId?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            location?: string;
+            category?: string;
+            description?: string;
+            priority?: string;
+            severity?: string;
+            evidence?: string;
+        };
+        ClosureView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            reason?: string;
+            /** Format: date-time */
+            restoredAt?: string;
+            active?: boolean;
+        };
+        TicketEventView: {
+            /** Format: uuid */
+            id?: string;
+            fromState?: string;
+            toState?: string;
+            /** Format: uuid */
+            actorId?: string;
+            actorName?: string;
+            notes?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+        };
+        TicketView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            campusId?: string;
+            campusName?: string;
+            zone?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            resourceName?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: uuid */
+            laboratoryId?: string;
+            location?: string;
+            category?: string;
+            description?: string;
+            priority?: string;
+            severity?: string;
+            /** Format: uuid */
+            reporterId?: string;
+            reporterName?: string;
+            /** Format: uuid */
+            assigneeId?: string;
+            assigneeName?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            slaStatus?: string;
+            /** Format: date-time */
+            escalatedAt?: string;
+            state?: string;
+            resolutionNotes?: string;
+            /** Format: int64 */
+            version?: number;
+            owned?: boolean;
+            assigned?: boolean;
+            events?: components["schemas"]["TicketEventView"][];
+            closures?: components["schemas"]["ClosureView"][];
+        };
+        TicketTransition: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            action?: string;
+            priority?: string;
+            severity?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: uuid */
+            assigneeId?: string;
+            notes?: string;
+        };
+        RestoreEdit: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            notes?: string;
+        };
+        OutageEdit: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            reason?: string;
         };
         DecisionEdit: {
             /** Format: int64 */
@@ -645,6 +828,21 @@ export interface components {
             /** Format: int64 */
             published?: number;
             draftGraph?: string;
+        };
+        Board: {
+            dispatcher?: boolean;
+            tickets?: components["schemas"]["TicketItem"][];
+        };
+        Technician: {
+            /** Format: uuid */
+            id?: string;
+            displayName?: string;
+        };
+        TicketItem: {
+            ticket?: components["schemas"]["TicketView"];
+            canDispatch?: boolean;
+            canManageOutage?: boolean;
+            technicians?: components["schemas"]["Technician"][];
         };
         TaskView: {
             /** Format: uuid */
@@ -868,6 +1066,138 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Board"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
+    transition: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketTransition"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
+    restoreOutage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
+    activateOutage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutageEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
     decide: {
         parameters: {
             query?: never;
@@ -942,7 +1272,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header: {
@@ -1326,6 +1656,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Workspace"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketItem"];
                 };
             };
         };
