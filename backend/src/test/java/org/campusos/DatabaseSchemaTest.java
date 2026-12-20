@@ -42,7 +42,7 @@ class DatabaseSchemaTest {
             admin.commit();
         }
         flyway = config.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(6);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }

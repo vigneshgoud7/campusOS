@@ -1,6 +1,6 @@
 # CampusOS
 
-CampusOS is an institutional workflow and resource reservation platform in development. Phase 2 supplies a local development stack and a connection-status screen. Opening it makes a same-origin request through Nginx to the Java API, which executes a read on PostgreSQL. The [design index](docs/README.md) and [project status](PROJECT_STATUS.md) track the product and its implementation.
+CampusOS is an institutional workflow and resource reservation platform. The local workspace includes request tracking, resource scheduling, approvals, maintenance, notifications, and role-scoped administrative views. The [design index](docs/README.md) and [project status](PROJECT_STATUS.md) describe the product and its delivery milestones.
 
 ## Start locally
 
@@ -20,7 +20,7 @@ The initializer generates independent random passwords in a Git-ignored root `.e
 
 The backend Docker build uses the Apache Maven Wrapper, verifies the Maven distribution checksum, compiles with Java 25, runs tests and packages the Spring Boot jar. A local Java installation is optional. With JDK 25 and JAVA_HOME configured, use `backend/mvnw.cmd -f backend/pom.xml verify` from the root on Windows, or `sh backend/mvnw -f backend/pom.xml verify` with unzip available on Unix.
 
-For an existing Phase 2 checkout, rerun `./infrastructure/init-local.ps1` before Compose startup. It adds the migration password while preserving existing credentials. Compose runs the `provision` job to create the dedicated migration login and install btree_gist. The `migrate` job applies and validates Flyway V1–V5 in the campusos schema. The API starts after both jobs exit successfully. To revalidate the running database, use `docker compose run --rm --no-deps migrate`. Keep published migration files unchanged and add new versions for later changes.
+For an existing Phase 2 checkout, rerun `./infrastructure/init-local.ps1` before Compose startup. It adds missing settings while preserving existing credentials. Compose runs the `provision` job to create the dedicated migration login and install btree_gist. The `migrate` job applies and validates the versioned Flyway migrations in the campusos schema. The API starts after both jobs exit successfully. To revalidate the running database, use `docker compose run --rm --no-deps migrate`. Keep published migration files unchanged and add new versions for later changes.
 
 The verification profile rehearses migration from an empty schema, upgrades a populated V2 schema, validates checksums, and replays the latest version. It exercises scoped reads and writes using the actual runtime login, tests concurrent booking and closure constraints, then removes its generated test schemas. It saves the effective Maven model and a seeded resource-search EXPLAIN ANALYZE plan under `.local/evidence/`.
 
@@ -57,10 +57,19 @@ $env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'
 $env:CAMPUSOS_TEST_IDENTITY = '1'
 $env:CAMPUSOS_TEST_REVOCATION = '1'
 $env:CAMPUSOS_TEST_ADMIN = '1'
+$env:CAMPUSOS_TEST_WORKSPACE = '1'
 npm run test:smoke
 ```
 
 The revocation test uses local Docker access to create and clean up a temporary institution. The recovery test resets the password of its dedicated fictional account.
+
+## Try the campus workspace
+
+1. Sign in as `local-probe` and choose **Alder Institute**. Browse the resource catalog, open the calendar, or create a request using the published **Campus request** workflow.
+2. In a separate browser profile, sign in as `local-admin`, choose Alder, and open **Approval inbox**. The request enters review immediately. A resource slot becomes confirmed only after final approval successfully allocates it in PostgreSQL.
+3. Open **Maintenance** to report a problem. An administrator can triage the report, set an SLA deadline, temporarily close a linked resource, and assign a technician. Use **Workflow designer** to save and publish ordered review stages. Requests retain the version they started with.
+
+The workspace test provisions an isolated institution and checks publication, approvals, competing requests, calendar status, maintenance reporting, notifications, and responsive navigation. The local fixture accounts and sample records are fictional.
 
 ### Review the administration screens
 

@@ -18,9 +18,9 @@ function localTime(value?: string) {
   return new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16)
 }
 
-export default function Administration({ tenant, csrf }: {tenant:string; csrf:string}) {
+export default function Administration({ tenant, csrf, initiallyOpen=false }: {tenant:string; csrf:string; initiallyOpen?:boolean}) {
   const [directory,setDirectory] = useState<Model['Directory']>()
-  const [open,setOpen] = useState(false)
+  const [open,setOpen] = useState(initiallyOpen)
   const [tab,setTab] = useState<Tab>('Organization')
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
@@ -89,7 +89,7 @@ export default function Administration({ tenant, csrf }: {tenant:string; csrf:st
     void save(()=>api.POST('/api/v1/admin/grants',{params:{header},headers,body}))
   }
   return <div className="admin">
-    <button className="secondary" aria-expanded={open} onClick={()=>setOpen(!open)}>Administration</button>
+    {!initiallyOpen && <button className="secondary" aria-expanded={open} onClick={()=>setOpen(!open)}>Administration</button>}
     {open && <div><nav aria-label="Administration screens">{(['Organization','Members','Role grants'] as Tab[]).map(t=>
       <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setError('')}}>{t}</button>)}</nav>
     <h3>{tab}</h3>
