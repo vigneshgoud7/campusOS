@@ -131,7 +131,7 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
     await expect(page.getByRole('heading',{name:'Request volume'})).toBeVisible()
     await page.getByRole('link',{name:'Audit history'}).click()
     await expect(page.getByRole('button',{name:'Request allocation conflict'})).toBeVisible()
-    await page.getByRole('link',{name:'Maintenance'}).click()
+    await page.getByRole('link',{name:'Maintenance',exact:true}).click()
     await page.getByRole('button',{name:'Report an issue'}).click()
     await page.getByLabel('Issue title').fill('Intermittent light')
     await page.getByLabel('Campus',{exact:true}).selectOption(campus)
