@@ -317,6 +317,19 @@ progress::-webkit-progress-bar {background:var(--line)}progress::-webkit-progres
 .admin fieldset label,.admin fieldset .field {margin-bottom:10px}
 .admin fieldset .field label {margin:0}
 .admin button+button {margin-left:5px}
+.domain-workspace {padding:18px}
+.domain-workspace .admin>h2 {margin-bottom:12px}
+.domain-workspace details,.domain-workspace fieldset {margin-block:12px}
+.domain-workspace summary {cursor:pointer;font-weight:650}
+.domain-workspace .ticket-card {cursor:auto;padding:14px;margin-block:12px}
+.domain-workspace .ticket-card:hover {border-color:var(--line)}
+.domain-workspace .ticket-card p {display:block;font-size:.85rem}
+.availability-chart {margin:1rem 0}
+.availability-row {display:grid;grid-template-columns:4rem 1fr;align-items:center;gap:.5rem}
+.availability-track {position:relative;height:.8rem;background:var(--surface-raised);border-radius:.25rem;overflow:hidden}
+.availability-track i {position:absolute;top:0;bottom:0}
+.availability-track .booked {background:var(--primary)}
+.availability-track .outage {background:repeating-linear-gradient(45deg,var(--orange-ink) 0 3px,var(--orange) 3px 6px)}
 .entrance {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:100dvh;min-height:560px;background:var(--surface)}
 .entrance-main {display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:clamp(20px,4.4vw,67px);min-width:0}
 .entrance-main .brand-text {color:var(--text)}

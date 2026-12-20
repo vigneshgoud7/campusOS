@@ -8,6 +8,8 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.campusos.maintenance.MaintenanceDesk;
+import org.campusos.reservation.ReservationDesk;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -23,11 +25,16 @@ class WorkspaceMaintenance {
     private final JdbcClient db;
     private final WorkspaceCatalog catalog;
     private final WorkspaceActivity activity;
+    private final MaintenanceDesk desk;
+    private final ReservationDesk reservations;
 
-    WorkspaceMaintenance(JdbcClient db, WorkspaceCatalog catalog, WorkspaceActivity activity) {
+    WorkspaceMaintenance(JdbcClient db, WorkspaceCatalog catalog, WorkspaceActivity activity, MaintenanceDesk desk,
+                         ReservationDesk reservations) {
         this.db = db;
         this.catalog = catalog;
         this.activity = activity;
+        this.desk = desk;
+        this.reservations = reservations;
     }
 
     record Ticket(UUID id, UUID campusId, String campusName, UUID resourceId, String resourceName, UUID laboratoryId, String location,
@@ -157,37 +164,37 @@ class WorkspaceMaintenance {
         String notes = Set.of("RESOLVED", "CANCELLED", "REOPENED").contains(edit.state())
                 ? required(edit.notes(), 1500, "Transition notes")
                 : edit.notes() == null || edit.notes().isBlank() ? null : required(edit.notes(), 1500, "Transition notes");
-        UUID assignee = ticket.assigneeId();
-        OffsetDateTime due = ticket.dueAt();
+        UUID assignee = edit.assigneeId();
         if (edit.state().equals("ASSIGNED")) {
             if (technicians(actor, id).stream().noneMatch(t -> t.id().equals(edit.assigneeId()))) {
                 throw invalid("Choose an eligible technician.");
             }
-            assignee = edit.assigneeId();
         }
         if (edit.state().equals("TRIAGED")) {
             if (edit.dueAt() == null || !edit.dueAt().isAfter(OffsetDateTime.now())) throw invalid("Choose a future SLA deadline.");
-            due = edit.dueAt();
-            if (edit.closeResource()) {
-                if (ticket.resourceId() == null) throw invalid("A resource is required for a closure.");
-                db.sql("""
-                        insert into resource_closures(tenant_id,resource_id,ticket_id,slot,reason)
-                        select ?,?,?,tstzrange(now(),null,'[)'),? where not exists
-                        (select from resource_closures where tenant_id=? and ticket_id=? and upper_inf(slot))
-                        """).params(actor.tenant(), ticket.resourceId(), id, ticket.category(), actor.tenant(), id).update();
-            }
         }
-        if (List.of("CLOSED", "CANCELLED").contains(edit.state())) {
-            db.sql("""
-                    update resource_closures set slot=tstzrange(lower(slot),greatest(clock_timestamp(),lower(slot)+interval '1 microsecond'),'[)')
-                    where tenant_id=? and ticket_id=? and upper_inf(slot)
-                    """).params(actor.tenant(), id).update();
+        if (List.of("CLOSED", "CANCELLED").contains(edit.state()) && reservations.hasActiveTicketOutage(actor.tenant(), id)) {
+            throw conflict("Restore active resource outages in Maintenance and outages before closing or cancelling this ticket.");
         }
-        db.sql("""
-                update maintenance_tickets set state=?::ticket_state,assignee_id=?,due_at=?,version=version+1,
-                resolution_notes=case when ?='RESOLVED' then ? else resolution_notes end where tenant_id=? and id=?
-                """).params(edit.state(), assignee, due, edit.state(), notes, actor.tenant(), id).update();
-        log(actor, id, ticket.state(), edit.state(), notes);
+        String action = switch (edit.state()) {
+            case "TRIAGED" -> "TRIAGE";
+            case "ASSIGNED" -> "ASSIGN";
+            case "IN_PROGRESS" -> "START";
+            case "RESOLVED" -> "RESOLVE";
+            case "CLOSED" -> "CLOSE";
+            case "REOPENED" -> "REOPEN";
+            case "CANCELLED" -> "CANCEL";
+            default -> throw invalid("Choose a valid ticket status.");
+        };
+        var updated = desk.transition(actor.tenant(), actor.member(), desk.lock(actor.tenant(), id),
+                new MaintenanceDesk.TicketTransition(edit.version(), action, null, null, edit.dueAt(), assignee, notes));
+        if (edit.state().equals("TRIAGED") && edit.closeResource()) {
+            if (ticket.resourceId() == null) throw invalid("A resource is required for a closure.");
+            if (reservations.hasActiveTicketOutage(actor.tenant(), id)) throw conflict("This ticket already has an active outage.");
+            UUID closure = reservations.openOutage(actor.tenant(), actor.member(), ticket.resourceId(), id, null, null, ticket.category());
+            desk.recordClosureActivity(actor.tenant(), actor.member(), desk.lock(actor.tenant(), updated.id()),
+                    "TICKET_OUTAGE_ACTIVATED", "Outage activated: " + ticket.category(), closure);
+        }
         activity.audit(actor, "TICKET_" + edit.state(), "TICKET", id, ticket.campusId(), ticket.category());
         if (!actor.member().equals(ticket.reporterId())) {
             activity.notify(actor, ticket.reporterId(), ticket.category() + " · " + edit.state().toLowerCase().replace('_', ' '));

@@ -2,6 +2,7 @@ package org.campusos.application;
 
 import static org.campusos.application.WorkspaceAccess.*;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.sql.ResultSet;
@@ -28,8 +29,10 @@ class WorkspaceCatalog {
         this.activity = activity;
     }
 
+    @Schema(name = "WorkspaceResource")
     record Resource(UUID id, String name, String type, String campusName, UUID campusId, UUID departmentId,
                     UUID laboratoryId, long capacity, String status, long version, boolean editable) {}
+    @Schema(name = "WorkspaceResourceEdit")
     record ResourceEdit(String name, String type, UUID campusId, long capacity, String status, Long version) {}
     record ResourceScope(UUID id, UUID campusId, UUID departmentId, UUID laboratoryId, String status, long version) {
         boolean editable(WorkspaceAccess actor) {
@@ -124,7 +127,8 @@ class WorkspaceCatalog {
                     union all
                     select c.id,r.id,r.name,lower(c.slot),upper(c.slot),'CLOSED'
                     from resource_closures c join resources r on (r.tenant_id,r.id)=(c.tenant_id,c.resource_id)
-                    where c.tenant_id=:tenant and r.status='ACTIVE' and c.slot && tstzrange(:fromAt,:toAt,'[)')
+                    where c.tenant_id=:tenant and r.status='ACTIVE' and c.restored_at is null
+                      and c.slot && tstzrange(:fromAt,:toAt,'[)')
                 ) events where (:resource::uuid is null or resource_id=:resource::uuid) order by start_at,id limit 1000
                 """).param("tenant", actor.tenant()).param("fromAt", from).param("toAt", to).param("resource", resourceId)
                 .query(CalendarEntry.class).list();

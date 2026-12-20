@@ -1,21 +1,33 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import Administration from './Administration'
+import MaintenanceWorkspace from './MaintenanceWorkspace'
+import ResourceWorkspace from './ResourceWorkspace'
+import WorkflowWorkspace from './WorkflowWorkspace'
 import { Maintenance, Resources } from './Facilities'
 import { AnalyticsPage, Audit, Notifications, Settings, Workflows } from './Management'
 import { Overview } from './Overview'
 import { Approvals, Calendar, Content, Requests, type Navigate } from './Planning'
 import { useRemote, useWorkspaceApi, words, type Campus, type Inbox, type Profile, type SearchHit, type Theme, type View, type WorkspaceApi } from './operations'
-import { Brand, Dialog, Empty, ErrorState, Icon, initials, Loading, PageTitle } from './ui'
+import { Brand, Dialog, Empty, ErrorState, Icon, initials, Loading, PageTitle, type IconName } from './ui'
 
 const sections:{label:string;views:View[]}[]=[
   {label:'Workspace',views:['overview','calendar','requests','approvals']},
   {label:'Operations',views:['resources','maintenance','workflows']},
+  {label:'Workflow and policies',views:['graph-workflows','resource-policies','maintenance-outages']},
   {label:'Insights',views:['analytics','audit','administration']},
   {label:'Account',views:['notifications','settings']},
 ]
 const labels:Record<View,string>={overview:'Overview',calendar:'Resource calendar',requests:'My requests',approvals:'Approval inbox',
   resources:'Resources',maintenance:'Maintenance',analytics:'Analytics',audit:'Audit history',workflows:'Workflow designer',
-  notifications:'Notifications',settings:'Profile & settings',administration:'Administration'}
+  notifications:'Notifications',settings:'Profile & settings',administration:'Administration',
+  'graph-workflows':'Graph workflows','resource-policies':'Reservation policies','maintenance-outages':'Maintenance and outages'}
+const featureIcons:Partial<Record<View, IconName>> = {
+  'graph-workflows':'workflows', 'resource-policies':'resources', 'maintenance-outages':'maintenance',
+}
+
+function viewIcon(view:View):IconName {
+  return featureIcons[view] ?? view as IconName
+}
 const routes=new Set(Object.keys(labels))
 const route=()=>{
   const [name,id]=location.hash.replace(/^#\/?/,'').split('/')
@@ -113,6 +125,9 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
     case 'analytics': content=<AnalyticsPage api={api}/>; break
     case 'audit': content=<Audit api={api}/>; break
     case 'workflows': content=<Workflows api={api} navigate={navigate} id={id}/>; break
+    case 'graph-workflows': content=<div className="panel domain-workspace"><WorkflowWorkspace tenant={tenant} csrf={csrf}/></div>; break
+    case 'resource-policies': content=<div className="panel domain-workspace"><ResourceWorkspace tenant={tenant} csrf={csrf}/></div>; break
+    case 'maintenance-outages': content=<div className="panel domain-workspace"><MaintenanceWorkspace tenant={tenant} csrf={csrf} campuses={campuses}/></div>; break
     case 'notifications': content=<Notifications api={api} onRead={notifications.reload}/>; break
     case 'settings': content=<Settings profile={profile} theme={theme} setTheme={updateTheme} institution={institution} signOut={<SignOut csrf={csrf}/>}/>; break
     case 'administration': content=<><PageTitle title="Administration" description="Manage organization units, memberships, and scoped role grants."/><section className="panel admin-panel"><Administration tenant={tenant} csrf={csrf} initiallyOpen/></section></>; break
@@ -130,7 +145,7 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
         const pages=group.views.filter(page=>profile.views.includes(page))
         return pages.length>0 && <div className="nav-section" key={group.label}><p>{group.label}</p>{pages.map(page=>
           <a key={page} title={labels[page]} aria-label={labels[page]} aria-current={page===view?'page':undefined} href={'#/'+page} onClick={()=>setMobile(false)}>
-            <Icon name={page} size={18}/><span>{labels[page]}</span>{page==='notifications'&&unread>0&&<b>{unread}</b>}
+            <Icon name={viewIcon(page)} size={18}/><span>{labels[page]}</span>{page==='notifications'&&unread>0&&<b>{unread}</b>}
           </a>)}</div>
       })}</nav>
       <div className="sidebar-bottom"><a href="#/settings" className="sidebar-profile" aria-label="Profile settings" onClick={()=>setMobile(false)}><span className="avatar">{initials(profile.displayName)}</span><span><strong>{profile.displayName}</strong><small>{profile.roles.length?words(profile.roles[0]):'Member'}</small></span></a><SignOut csrf={csrf} iconOnly/></div>
@@ -171,7 +186,7 @@ function GlobalSearch({api,close,navigate}:{api:WorkspaceApi;close:()=>void;navi
     <label className="search-dialog-field"><Icon name="search"/><input autoFocus type="search" aria-label="Search authorized records" placeholder="Search requests, resources, and tickets…" value={query} maxLength={120} onChange={e=>setQuery(e.target.value)}/></label>
     {term.length<2 ? <p className="field-hint">Enter at least two characters.</p>: <Content remote={results}>{results.data?.length ?
       <div className="record-list">{results.data.map(hit=><button className="record-row" key={hit.kind+hit.id} onClick={()=>navigate(hit.kind,hit.id)}>
-        <span className="row-icon purple"><Icon name={hit.kind} size={17}/></span><span><strong>{hit.title}</strong><small>{labels[hit.kind]} · {words(hit.context)}</small></span><Icon name="arrowUpRight" size={16}/>
+        <span className="row-icon purple"><Icon name={viewIcon(hit.kind)} size={17}/></span><span><strong>{hit.title}</strong><small>{labels[hit.kind]} · {words(hit.context)}</small></span><Icon name="arrowUpRight" size={16}/>
       </button>)}</div> : <Empty icon="search" title="No results" description="Try another name, title, or campus."/ >}</Content>}
   </Dialog>
 }

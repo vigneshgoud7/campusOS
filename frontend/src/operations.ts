@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export type Theme = 'SYSTEM' | 'LIGHT' | 'DARK'
-export type View = 'overview' | 'calendar' | 'requests' | 'approvals' | 'maintenance' | 'resources' | 'analytics' | 'audit' | 'workflows' | 'notifications' | 'settings' | 'administration'
+export type View = 'overview' | 'calendar' | 'requests' | 'approvals' | 'maintenance' | 'resources' | 'analytics' | 'audit' | 'workflows' | 'notifications' | 'settings' | 'administration' | 'graph-workflows' | 'resource-policies' | 'maintenance-outages'
 export type Profile = {displayName: string; theme: Theme; roles: string[]; views: View[]}
 export type Campus = {id: string; name: string}
 export type Day = {day: string; count: number}

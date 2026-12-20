@@ -1,6 +1,46 @@
 # CampusOS project status
 
-**Phases 1 through 4 approved. Phase 5 is ready for review, 17 December 2026.**
+**Phases 1 through 7 approved. Phase 8 is ready for review.**
+
+## Phase 8 delivery
+
+Implemented maintenance ticket intake, dispatcher and technician screens, SLA tracking and ticket-linked resource outages. The implementation handoff records 14 passing Java tests and a successful frontend production build.
+
+The maintenance browser test passed against the local Compose stack. It exercised technician eligibility, repair and reopening history, SLA breach visibility, and dispatcher verification. An outage flagged an existing confirmed booking and blocked a new overlapping booking with HTTP 409. Restoring availability cleared the impact flag and a new booking succeeded.
+
+**Review gate.** Phase 8 awaits approval before Phase 9.
+
+## Phase 7 delivery
+
+Members can search the resource catalog, inspect booking limits and view a campus-time calendar of booked intervals and outages. A request pins the resource policy and workflow publication at submission. Pending reviews consume no capacity. Final approval locks the resource and attempts one exclusive allocation. The decision, reservation result, audit event, outbox record and idempotency result commit together.
+
+| Check | Observed result |
+|---|---|
+| 100 competing requests | Six signed-in reviewer sessions sent 100 final approvals for the same resource and interval. One returned HTTP 200 and 99 returned HTTP 409. PostgreSQL retained all 100 decisions, one active allocation, one confirmation audit event and one confirmation outbox event. A replay of a losing command returned its original conflict. |
+| Boundaries and policy revisions | An adjacent booking succeeded. Cancelling the winner released the interval for another request. Tightening the duration limit rejected a new submission while previously submitted requests retained their original policy. |
+| Outage conflicts | The calendar exposed only interval and availability type. An outage preserved the existing booking and recorded its impact. A new booking inside the outage failed even after cancellation of the affected reservation. A booking starting at the outage's end succeeded. A concurrent outage and final approval produced a result consistent with their commit order. |
+| Rollback and custody | Injecting an outbox failure during final approval rolled back the decision, allocation and audit write. Retrying the command succeeded. Checkout, damage and return each recorded a custody event. |
+| Verification environment | All 13 Java tests passed on native PostgreSQL 18.7 and 15.17 using Java 25. The TypeScript/Vite production build passed. The authenticated booking and workflow tests used Edge, Keycloak 26.6.1 and PostgreSQL 18.7. Docker Desktop returned an engine error, so the services ran directly on loopback. |
+
+**Pilot policy.** Capacity describes the resource. Each confirmed booking occupies the whole resource. Opening hours use the campus time zone and booking commands require explicit offsets. An owner or scoped manager can cancel a pending or confirmed reservation. Managers record custody and fixed-interval outages. Outbox delivery and the maintenance ticket lifecycle have later delivery gates. [Local review instructions](README.md#review-a-reservation)
+
+**Review outcome.** Phase 7 was approved for progression to Phase 8.
+
+## Phase 6 delivery
+
+Administrators can edit a workflow graph, save a draft and publish an immutable numbered version. Members can submit requests, follow their timelines and revise returned requests. Reviewers can approve, reject with a reason or return an assigned task. A missing reviewer leaves the request waiting. After staffing the role, an institution administrator can retry assignment from the inbox.
+
+| Verification | Observed outcome |
+|---|---|
+| Graph validation | jqwik exercised 80 generated graph and back-edge cases. Focused tests covered MATCH and ELSE routing, missing branches, duplicate nodes, invalid condition values and invalid reviewer rules. |
+| Publication and revision history | Publishing against a stale draft version returned 409. The database runtime role could not update a publication. A returned request created a second submission revision and stayed on version 1 after version 2 was published. |
+| Concurrent decisions | Four independent PostgreSQL connections submitted two competing command keys. The winning command and its replay returned the completed result. The other two attempts received conflicts. One decision and one corresponding audit event committed. |
+| Browser | Two isolated Edge sessions signed in through Keycloak. An administrator created, edited and published the workflow. A reviewer returned the first request and approved its revision. The browser showed that request completing on version 1 and a fresh request completing directly on version 2. |
+| Builds and environment | All 12 Java 25 tests passed against an isolated PostgreSQL 15.17 database, with zero skips. The unstaffed-review test assigned the waiting node after a reviewer became available and recorded the rejection. The TypeScript/Vite production build used the regenerated API schema. Docker Desktop's Linux engine timed out, so verification used native PostgreSQL and Keycloak 26.6.1 on loopback. A PostgreSQL 18 Compose run remains unverified for this phase. |
+
+The editor accepts graph JSON. The pilot evaluator supports single-review tasks, purpose equality and inequality conditions, and the COMPLETE action. Department workflows use the department's campus for campus review routing. Club reviews use the club on the submission. [Local workflow review instructions](README.md#review-a-workflow)
+
+**Review outcome.** Phase 6 was approved for progression to Phase 7.
 
 ## Phase 5 delivery
 
@@ -15,7 +55,7 @@ The Administration screens manage campuses, departments, clubs, laboratories, me
 
 **Policy for review.** Memberships have one fixed home campus. Institution administrators manage memberships and may appoint campus administrators, heads of department and auditors. Campus administrators may delegate operational roles within their campus and expiry. Platform and institution administrator appointments are provisioned separately. The [review instructions](README.md#review-the-administration-screens) describe both local administrator scopes.
 
-**Review gate.** Phase 5 awaits approval before Phase 6.
+**Review outcome.** Phase 5 was approved for progression to Phase 6.
 
 ## Phase 4 delivery
 

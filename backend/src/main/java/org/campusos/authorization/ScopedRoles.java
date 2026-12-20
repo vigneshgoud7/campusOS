@@ -47,17 +47,83 @@ public class ScopedRoles {
     public AdminAuthority authority(UUID tenant,UUID member) {
         return findAuthority(tenant,member).orElseThrow(AdminAuthority::denied);
     }
-    public UUID reviewer(UUID tenant,UUID requester,String role,String scopeKind,UUID scopeId) {
+    public record Technician(UUID id, String displayName) {}
+    public record MaintenanceAuthority(boolean institutionWide, List<UUID> dispatchCampuses,
+                                       List<UUID> managedCampuses, List<UUID> managedDepartments, List<UUID> managedLabs) {
+        public boolean canDispatch(UUID campusId) {
+            return institutionWide || dispatchCampuses.contains(campusId);
+        }
+        public boolean canManageOutage(UUID campusId, UUID departmentId, UUID labId) {
+            return canDispatch(campusId)
+                    || managedCampuses.contains(campusId)
+                    || (departmentId != null && managedDepartments.contains(departmentId))
+                    || (labId != null && managedLabs.contains(labId));
+        }
+    }
+
+    public MaintenanceAuthority maintenanceAuthority(UUID tenant, UUID member, boolean privileged) {
+        record GrantRow(String roleCode, UUID campusId, UUID departmentId, UUID laboratoryId) {}
+        var rows = db.sql("""
+                select g.role_code, g.campus_id, g.department_id, g.laboratory_id
+                from role_grants g join memberships m on (m.tenant_id,m.id)=(g.tenant_id,g.membership_id)
+                where g.tenant_id=? and m.id=? and m.status='ACTIVE' and (m.valid_until is null or m.valid_until>now())
+                and g.revoked_at is null and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
+                and (
+                    (? and g.role_code='INSTITUTION_ADMIN' and num_nonnulls(g.campus_id,g.department_id,g.club_id,g.laboratory_id)=0)
+                    or (? and g.role_code='CAMPUS_ADMIN' and g.campus_id is not null)
+                    or (g.role_code in ('FACILITIES_DISPATCHER','RESOURCE_MANAGER'))
+                )
+                """).params(tenant, member, privileged, privileged).query(GrantRow.class).list();
+        boolean inst = rows.stream().anyMatch(r -> "INSTITUTION_ADMIN".equals(r.roleCode()));
+        var dispatchCampuses = rows.stream()
+                .filter(r -> "FACILITIES_DISPATCHER".equals(r.roleCode()) || "CAMPUS_ADMIN".equals(r.roleCode()))
+                .map(GrantRow::campusId).filter(java.util.Objects::nonNull).distinct().toList();
+        var managedCampuses = rows.stream()
+                .filter(r -> "RESOURCE_MANAGER".equals(r.roleCode()) && r.campusId() != null)
+                .map(GrantRow::campusId).distinct().toList();
+        var managedDepartments = rows.stream()
+                .filter(r -> "RESOURCE_MANAGER".equals(r.roleCode()) && r.departmentId() != null)
+                .map(GrantRow::departmentId).distinct().toList();
+        var managedLabs = rows.stream()
+                .filter(r -> "RESOURCE_MANAGER".equals(r.roleCode()) && r.laboratoryId() != null)
+                .map(GrantRow::laboratoryId).distinct().toList();
+        return new MaintenanceAuthority(inst, dispatchCampuses, managedCampuses, managedDepartments, managedLabs);
+    }
+
+    public List<Technician> technicians(UUID tenant, UUID campusId, UUID laboratoryId) {
+        return db.sql("""
+                select distinct m.id, m.display_name from memberships m
+                join role_grants g on (g.tenant_id,g.membership_id)=(m.tenant_id,m.id)
+                where m.tenant_id=? and m.status='ACTIVE' and (m.valid_until is null or m.valid_until>now())
+                and g.revoked_at is null and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
+                and g.role_code='TECHNICIAN'
+                and (g.campus_id=? or (?::uuid is not null and g.laboratory_id=?))
+                order by m.display_name, m.id
+                """).params(tenant, campusId, laboratoryId, laboratoryId).query(Technician.class).list();
+    }
+
+    public boolean isTechnician(UUID tenant, UUID campusId, UUID laboratoryId, UUID member) {
+        return db.sql("""
+                select exists(select from memberships m
+                join role_grants g on (g.tenant_id,g.membership_id)=(m.tenant_id,m.id)
+                where m.tenant_id=? and m.id=? and m.status='ACTIVE' and (m.valid_until is null or m.valid_until>now())
+                and g.revoked_at is null and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
+                and g.role_code='TECHNICIAN'
+                and (g.campus_id=? or (?::uuid is not null and g.laboratory_id=?)))
+                """).params(tenant, member, campusId, laboratoryId, laboratoryId).query(Boolean.class).single();
+    }
+
+    public UUID reviewer(UUID tenant,UUID requester,String role,String scopeKind,UUID scopeId,UUID candidate) {
         var matches=db.sql("""
                 select m.id from memberships m join role_grants g on (g.tenant_id,g.membership_id)=(m.tenant_id,m.id)
                 where m.tenant_id=? and m.status='ACTIVE' and (m.valid_until is null or m.valid_until>now())
                 and g.revoked_at is null and g.valid_from<=now() and (g.valid_until is null or g.valid_until>now())
-                and g.role_code=? and m.id<>? and (
+                and g.role_code=? and m.id<>? and (?::uuid is null or m.id=?) and (
                     (?='INSTITUTION' and num_nonnulls(g.campus_id,g.department_id,g.club_id,g.laboratory_id)=0) or
                     (?='CAMPUS' and g.campus_id=?) or (?='DEPARTMENT' and g.department_id=?) or
                     (?='CLUB' and g.club_id=?) or (?='LABORATORY' and g.laboratory_id=?))
                 order by m.id
-                """).params(tenant,role,requester,scopeKind,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId)
+                """).params(tenant,role,requester,candidate,candidate,scopeKind,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId,scopeKind,scopeId)
                 .query(UUID.class).list();
         return matches.isEmpty() ? null : matches.getFirst();
     }

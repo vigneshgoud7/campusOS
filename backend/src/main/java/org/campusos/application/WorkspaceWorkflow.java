@@ -2,18 +2,14 @@ package org.campusos.application;
 
 import static org.campusos.application.WorkspaceAccess.*;
 
-import java.sql.SQLException;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.campusos.authorization.ScopedRoles;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -29,25 +25,23 @@ class WorkspaceWorkflow {
     private final ScopedRoles roles;
     private final WorkspaceCatalog catalog;
     private final WorkspaceActivity activity;
-    private final TransactionTemplate savepoint;
-
     WorkspaceWorkflow(JdbcClient db, ObjectMapper json, ScopedRoles roles, WorkspaceCatalog catalog,
-                      WorkspaceActivity activity, PlatformTransactionManager manager) {
+                      WorkspaceActivity activity) {
         this.db = db;
         this.json = json;
         this.roles = roles;
         this.catalog = catalog;
         this.activity = activity;
-        this.savepoint = new TransactionTemplate(manager);
-        this.savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
     }
 
     record Stage(String label, String role, String scope) {}
     record Graph(List<Stage> stages) {}
+    @Schema(name = "WorkspaceDefinition")
     record Definition(UUID id, String name, UUID departmentId, long version, Long published, List<Stage> stages) {}
     record WorkflowEdit(String name, UUID departmentId, Long version, List<Stage> stages) {}
     record Publish(long version) {}
     record Template(UUID id, String name, UUID departmentId, long number) {}
+    @Schema(name = "WorkspaceSubmission")
     record Submission(UUID workflowId, String title, String purpose, UUID resourceId, OffsetDateTime startAt, OffsetDateTime endAt) {}
     record Snapshot(String title, String purpose) {}
     record Clarification(String purpose) {}
@@ -75,7 +69,7 @@ class WorkspaceWorkflow {
         return db.sql("""
                 select d.id,d.name,d.department_id,d.version,d.draft_graph::text,
                 (select max(v.number) from workflow_versions v where (v.tenant_id,v.definition_id)=(d.tenant_id,d.id)) published
-                from workflow_definitions d where d.tenant_id=? order by d.name,d.id limit 100
+                from workflow_definitions d where d.tenant_id=? and jsonb_exists(d.draft_graph,'stages') order by d.name,d.id limit 100
                 """).param(actor.tenant()).query((rs, row) -> new Definition(rs.getObject("id", UUID.class), rs.getString("name"),
                 rs.getObject("department_id", UUID.class), rs.getLong("version"), rs.getObject("published", Long.class),
                 stages(rs.getString("draft_graph")))).list();
@@ -109,6 +103,7 @@ class WorkspaceWorkflow {
             int changed = db.sql("""
                     update workflow_definitions set department_id=?,name=?,draft_graph=?::jsonb,version=version+1
                     where tenant_id=? and id=? and version=? and department_id is not distinct from ?::uuid
+                      and jsonb_exists(draft_graph,'stages')
                     """).params(edit.departmentId(), name, content, actor.tenant(), id, edit.version(), edit.departmentId()).update();
             if (changed != 1) throw conflict("This workflow changed or its department is fixed. Refresh and try again.");
         }
@@ -120,7 +115,7 @@ class WorkspaceWorkflow {
         record Draft(String name, long version, String graph, UUID departmentId) {}
         var draft = db.sql("""
                 select name,version,draft_graph::text as graph,department_id from workflow_definitions
-                where tenant_id=? and id=? for update
+                where tenant_id=? and id=? and jsonb_exists(draft_graph,'stages') for update
                 """).params(actor.tenant(), id).query(Draft.class).optional().orElseThrow(WorkspaceAccess::notFound);
         if (draft.version() != edit.version()) throw conflict("Save or reload the latest draft before publishing.");
         if (stages(draft.graph()) == null || stages(draft.graph()).isEmpty()) throw invalid("Add review stages before publishing.");
@@ -139,7 +134,7 @@ class WorkspaceWorkflow {
         return db.sql("""
                 select d.id,d.name,d.department_id,max(v.number) as number from workflow_definitions d
                 join workflow_versions v on (v.tenant_id,v.definition_id)=(d.tenant_id,d.id)
-                where d.tenant_id=? group by d.id order by d.name,d.id limit 100
+                where d.tenant_id=? and jsonb_exists(v.graph,'stages') group by d.id order by d.name,d.id limit 100
                 """).param(actor.tenant()).query(Template.class).list();
     }
 
@@ -169,7 +164,7 @@ class WorkspaceWorkflow {
     private UUID reviewer(WorkspaceAccess actor, Scope scope, UUID requester, Stage stage) {
         UUID id = scope.id(stage.scope());
         if (id == null && !stage.scope().equals("INSTITUTION")) throw conflict("Review stage requires a matching " + stage.scope().toLowerCase() + " scope.");
-        var reviewer = roles.reviewer(actor.tenant(), requester, stage.role(), stage.scope(), id);
+        var reviewer = roles.reviewer(actor.tenant(), requester, stage.role(), stage.scope(), id, null);
         if (reviewer == null) throw conflict("No eligible reviewer for “" + stage.label() + "”. Ask an institution administrator to staff this workflow.");
         return reviewer;
     }
@@ -198,7 +193,8 @@ class WorkspaceWorkflow {
         var publication = db.sql("""
                 select v.id,d.department_id,v.graph::text from workflow_versions v join workflow_definitions d
                   on (d.tenant_id,d.id)=(v.tenant_id,v.definition_id)
-                where v.tenant_id=? and v.definition_id=? order by v.number desc limit 1
+                where v.tenant_id=? and v.definition_id=? and jsonb_exists(v.graph,'stages')
+                order by v.number desc limit 1
                 """).params(actor.tenant(), edit.workflowId()).query(Publication.class).optional().orElseThrow(WorkspaceAccess::notFound);
         var resource = edit.resourceId() == null ? null : catalog.resource(actor, edit.resourceId());
         if (resource == null && (edit.startAt() != null || edit.endAt() != null)) throw invalid("Choose a resource before setting an interval.");
@@ -219,15 +215,20 @@ class WorkspaceWorkflow {
                 insert into workflow_instances(tenant_id,request_id,state) values (?,?,'RUNNING') returning id
                 """).params(actor.tenant(), request).query(UUID.class).single();
         if (resource != null) {
-            UUID policy = db.sql("""
-                    select id from resource_policies where tenant_id=? and resource_id=? and effective_at<=now()
+            db.sql("select id from resources where tenant_id=? and id=? for update")
+                    .params(actor.tenant(), resource.id()).query(UUID.class).single();
+            record Policy(UUID id, boolean graphWorkflow) {}
+            var policy = db.sql("""
+                    select id,jsonb_exists(rules,'workflowId') as graph_workflow
+                    from resource_policies where tenant_id=? and resource_id=? and effective_at<=clock_timestamp()
                     order by revision desc limit 1
-                    """).params(actor.tenant(), resource.id()).query(UUID.class)
+                    """).params(actor.tenant(), resource.id()).query(Policy.class)
                     .optional().orElseThrow(() -> conflict("This resource has no active booking policy."));
+            if (policy.graphWorkflow()) throw invalid("Submit this booking from Reservation policies to use its configured workflow.");
             db.sql("""
                     insert into reservations(tenant_id,request_id,resource_id,policy_id,requested_slot,state)
                     values (?,?,?,?,tstzrange(?,?,'[)'),'IN_REVIEW')
-                    """).params(actor.tenant(), request, resource.id(), policy, edit.startAt(), edit.endAt()).update();
+                    """).params(actor.tenant(), request, resource.id(), policy.id(), edit.startAt(), edit.endAt()).update();
         }
         activity.audit(actor, "REQUEST_SUBMITTED", "REQUEST", request, scope.campus(), title);
         queue(actor, request, instance, revision, actor.member(), title, scope, stages.getFirst(), 0);
@@ -287,8 +288,11 @@ class WorkspaceWorkflow {
                 ? null : required(edit.reason(), 1500, "Decision reason");
         UUID request = db.sql("""
                 select n.request_id from approval_tasks t join node_executions n on (n.tenant_id,n.id)=(t.tenant_id,t.execution_id)
-                where t.tenant_id=? and t.id=? and t.assignee_id=?
+                join requests r on (r.tenant_id,r.id)=(n.tenant_id,n.request_id)
+                join workflow_versions v on (v.tenant_id,v.id)=(r.tenant_id,r.workflow_version_id)
+                where t.tenant_id=? and t.id=? and t.assignee_id=? and jsonb_exists(v.graph,'stages')
                 """).params(actor.tenant(), task, actor.member()).query(UUID.class).optional().orElseThrow(WorkspaceAccess::notFound);
+        lockInstance(actor, request);
         db.sql("select id from requests where tenant_id=? and id=? for update").params(actor.tenant(), request).query(UUID.class).single();
         var row = db.sql("""
                 select r.id,r.requester_id,r.workflow_version_id,r.state,n.instance_id,n.revision_id,p.snapshot->>'title' title,
@@ -354,22 +358,14 @@ class WorkspaceWorkflow {
     }
 
     private String allocate(WorkspaceAccess actor, Execution row) {
-        db.sql("select id from resources where tenant_id=? and id=? for update").params(actor.tenant(), row.resourceId())
-                .query(UUID.class).single();
-        try {
-            Integer inserted = savepoint.execute(status -> db.sql("""
-                    insert into allocations(tenant_id,resource_id,reservation_id,slot)
-                    select b.tenant_id,b.resource_id,b.id,b.requested_slot from reservations b
-                    join resources r on (r.tenant_id,r.id)=(b.tenant_id,b.resource_id)
-                    where b.tenant_id=? and b.id=? and r.status='ACTIVE' and lower(b.requested_slot)>now()
-                    """).params(actor.tenant(), row.reservationId()).update());
-            return Integer.valueOf(1).equals(inserted) ? "CONFIRMED" : "ALLOCATION_CONFLICT";
-        } catch (DataAccessException error) {
-            if (error.getMostSpecificCause() instanceof SQLException sql && "23P01".equals(sql.getSQLState())) {
-                return "ALLOCATION_CONFLICT";
-            }
-            throw error;
-        }
+        boolean allocated = db.sql("select allocate_reservation(?,?)").params(actor.tenant(), row.reservationId())
+                .query(Boolean.class).single();
+        return allocated ? "CONFIRMED" : "ALLOCATION_CONFLICT";
+    }
+
+    private void lockInstance(WorkspaceAccess actor, UUID request) {
+        db.sql("select id from workflow_instances where tenant_id=? and request_id=? for update")
+                .params(actor.tenant(), request).query(UUID.class).optional().orElseThrow(WorkspaceAccess::notFound);
     }
 
     private static final String REQUESTS = """
@@ -383,7 +379,7 @@ class WorkspaceWorkflow {
             join workflow_definitions d on (d.tenant_id,d.id)=(v.tenant_id,v.definition_id)
             left join reservations b on (b.tenant_id,b.request_id)=(r.tenant_id,r.id)
             left join resources s on (s.tenant_id,s.id)=(b.tenant_id,b.resource_id)
-            where r.tenant_id=:tenant
+            where r.tenant_id=:tenant and jsonb_exists(v.graph,'stages')
             """;
 
     List<RequestItem> requests(WorkspaceAccess actor, String query) {
@@ -406,6 +402,7 @@ class WorkspaceWorkflow {
 
     Outcome resubmit(WorkspaceAccess actor, UUID id, Clarification edit) {
         String purpose = required(edit.purpose(), 2000, "Purpose and clarification");
+        lockInstance(actor, id);
         record Returned(String state, UUID instanceId, UUID resourceId, UUID departmentId, String graph, OffsetDateTime startAt) {}
         var row = db.sql("""
                 select r.state,w.id instance_id,b.resource_id,d.department_id,v.graph::text,lower(b.requested_slot) start_at
@@ -413,7 +410,7 @@ class WorkspaceWorkflow {
                 join workflow_versions v on (v.tenant_id,v.id)=(r.tenant_id,r.workflow_version_id)
                 join workflow_definitions d on (d.tenant_id,d.id)=(v.tenant_id,v.definition_id)
                 left join reservations b on (b.tenant_id,b.request_id)=(r.tenant_id,r.id)
-                where r.tenant_id=? and r.id=? and r.requester_id=? for update of r
+                where r.tenant_id=? and r.id=? and r.requester_id=? and jsonb_exists(v.graph,'stages') for update of r
                 """).params(actor.tenant(), id, actor.member()).query(Returned.class).optional()
                 .orElseThrow(WorkspaceAccess::notFound);
         if (!row.state().equals("RETURNED")) throw conflict("Only returned requests can be resubmitted.");
@@ -438,6 +435,7 @@ class WorkspaceWorkflow {
     }
 
     Outcome cancel(WorkspaceAccess actor, UUID id) {
+        lockInstance(actor, id);
         db.sql("select id from requests where tenant_id=? and id=? and requester_id=? for update")
                 .params(actor.tenant(), id, actor.member()).query(UUID.class).optional().orElseThrow(WorkspaceAccess::notFound);
         var item = detail(actor, id).request();

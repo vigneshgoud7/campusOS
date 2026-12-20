@@ -20,7 +20,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/operations/workflows/{id}/publish": {
+    "/api/v1/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workflows"];
+        put?: never;
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{id}/publish": {
         parameters: {
             query?: never;
             header?: never;
@@ -30,6 +46,246 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list"];
+        put?: never;
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/transitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["transition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreOutage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/outage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["activateOutage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/waiting/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resources"];
+        put?: never;
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources/{id}/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["policy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources/{id}/outages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["outage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["act"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations/{id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["act_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["requests"];
+        put?: never;
+        post: operations["submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}/resubmissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/workflows/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["publish_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -59,7 +315,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["workflows"];
+        get: operations["workflows_1"];
         put?: never;
         post: operations["saveWorkflow_1"];
         delete?: never;
@@ -91,7 +347,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["resources"];
+        get: operations["resources_1"];
         put?: never;
         post: operations["saveResource_1"];
         delete?: never;
@@ -107,9 +363,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["requests"];
+        get: operations["requests_1"];
         put?: never;
-        post: operations["submit"];
+        post: operations["submit_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -125,7 +381,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["resubmit"];
+        post: operations["resubmit_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -205,7 +461,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["transition"];
+        post: operations["transition_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -221,7 +477,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["decide"];
+        post: operations["decide_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -340,6 +596,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resources/{id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/workflow-departments": {
         parameters: {
             query?: never;
@@ -395,7 +731,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["request"];
+        get: operations["request_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -491,7 +827,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["calendar"];
+        get: operations["calendar_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -641,6 +977,227 @@ export interface components {
             roles?: string[];
             views?: string[];
         };
+        DraftEdit: {
+            name?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            graph?: components["schemas"]["JsonNode"];
+            /** Format: int64 */
+            expectedVersion?: number;
+        };
+        JsonNode: unknown;
+        PublishEdit: {
+            graph?: components["schemas"]["JsonNode"];
+            /** Format: int64 */
+            expectedVersion?: number;
+        };
+        Publication: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: int64 */
+            number?: number;
+        };
+        TicketCreate: {
+            /** Format: uuid */
+            campusId?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            location?: string;
+            category?: string;
+            description?: string;
+            priority?: string;
+            severity?: string;
+            evidence?: string;
+        };
+        ClosureView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            reason?: string;
+            /** Format: date-time */
+            restoredAt?: string;
+            active?: boolean;
+        };
+        TicketEventView: {
+            /** Format: uuid */
+            id?: string;
+            fromState?: string;
+            toState?: string;
+            /** Format: uuid */
+            actorId?: string;
+            actorName?: string;
+            notes?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+        };
+        TicketView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            campusId?: string;
+            campusName?: string;
+            zone?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            resourceName?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: uuid */
+            laboratoryId?: string;
+            location?: string;
+            category?: string;
+            description?: string;
+            priority?: string;
+            severity?: string;
+            /** Format: uuid */
+            reporterId?: string;
+            reporterName?: string;
+            /** Format: uuid */
+            assigneeId?: string;
+            assigneeName?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            slaStatus?: string;
+            /** Format: date-time */
+            escalatedAt?: string;
+            state?: string;
+            resolutionNotes?: string;
+            /** Format: int64 */
+            version?: number;
+            owned?: boolean;
+            assigned?: boolean;
+            events?: components["schemas"]["TicketEventView"][];
+            closures?: components["schemas"]["ClosureView"][];
+        };
+        TicketTransition: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            action?: string;
+            priority?: string;
+            severity?: string;
+            /** Format: date-time */
+            dueAt?: string;
+            /** Format: uuid */
+            assigneeId?: string;
+            notes?: string;
+        };
+        RestoreEdit: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            notes?: string;
+        };
+        OutageEdit: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            reason?: string;
+        };
+        DecisionEdit: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            outcome?: string;
+            reason?: string;
+            key?: string;
+        };
+        Event: {
+            kind?: string;
+            node?: string;
+            /** Format: uuid */
+            actorId?: string;
+            outcome?: string;
+            reason?: string;
+            at?: string;
+        };
+        RequestView: {
+            /** Format: uuid */
+            id?: string;
+            state?: string;
+            /** Format: int64 */
+            version?: number;
+            /** Format: int64 */
+            publication?: number;
+            /** Format: uuid */
+            definitionId?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            purpose?: string;
+            note?: string;
+            events?: components["schemas"]["Event"][];
+        };
+        ResourceEdit: {
+            /** Format: uuid */
+            campusId?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: uuid */
+            laboratoryId?: string;
+            name?: string;
+            type?: string;
+            /** Format: int32 */
+            capacity?: number;
+            rules?: components["schemas"]["Rules"];
+        };
+        Rules: {
+            /** Format: uuid */
+            workflowId?: string;
+            /** Format: int32 */
+            opensAtHour?: number;
+            /** Format: int32 */
+            closesAtHour?: number;
+            /** Format: int32 */
+            maxMinutes?: number;
+            /** Format: int32 */
+            noticeMinutes?: number;
+            /** Format: int32 */
+            horizonDays?: number;
+        };
+        PolicyEdit: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            rules?: components["schemas"]["Rules"];
+        };
+        Closure: {
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            reason?: string;
+        };
+        Action: {
+            /** Format: int64 */
+            expectedVersion?: number;
+            action?: string;
+        };
+        Slot: {
+            /** Format: uuid */
+            resourceId?: string;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+        };
+        Submission: {
+            /** Format: uuid */
+            definitionId?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: uuid */
+            clubId?: string;
+            purpose?: string;
+            note?: string;
+            key?: string;
+            /** Format: int64 */
+            expectedVersion?: number;
+            booking?: components["schemas"]["Slot"];
+        };
         Publish: {
             /** Format: int64 */
             version?: number;
@@ -658,7 +1215,7 @@ export interface components {
             version?: number;
             stages?: components["schemas"]["Stage"][];
         };
-        ResourceEdit: {
+        WorkspaceResourceEdit: {
             name?: string;
             type?: string;
             /** Format: uuid */
@@ -669,7 +1226,7 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
-        Submission: {
+        WorkspaceSubmission: {
             /** Format: uuid */
             workflowId?: string;
             title?: string;
@@ -785,7 +1342,95 @@ export interface components {
             institutionId?: string;
             campuses?: components["schemas"]["Campus"][];
         };
+        Catalog: {
+            publisher?: boolean;
+            workflows?: components["schemas"]["Definition"][];
+        };
         Definition: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: int64 */
+            version?: number;
+            /** Format: int64 */
+            published?: number;
+            draftGraph?: string;
+        };
+        Board: {
+            dispatcher?: boolean;
+            tickets?: components["schemas"]["TicketItem"][];
+        };
+        Technician: {
+            /** Format: uuid */
+            id?: string;
+            displayName?: string;
+        };
+        TicketItem: {
+            ticket?: components["schemas"]["TicketView"];
+            canDispatch?: boolean;
+            canManageOutage?: boolean;
+            technicians?: components["schemas"]["Technician"][];
+        };
+        TaskView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            executionId?: string;
+            /** Format: uuid */
+            requestId?: string;
+            node?: string;
+            /** Format: int64 */
+            version?: number;
+            purpose?: string;
+            unstaffed?: boolean;
+        };
+        Resource: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            campusId?: string;
+            campus?: string;
+            zone?: string;
+            name?: string;
+            type?: string;
+            /** Format: int32 */
+            capacity?: number;
+            /** Format: int64 */
+            version?: number;
+            /** Format: int64 */
+            revision?: number;
+            policy?: string;
+            manageable?: boolean;
+        };
+        Busy: {
+            kind?: string;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+        };
+        Booking: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            requestId?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            name?: string;
+            state?: string;
+            /** Format: int64 */
+            version?: number;
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            owned?: boolean;
+            manageable?: boolean;
+            affected?: boolean;
+        };
+        WorkspaceDefinition: {
             /** Format: uuid */
             id?: string;
             name?: string;
@@ -819,7 +1464,7 @@ export interface components {
             title?: string;
             context?: string;
         };
-        Resource: {
+        WorkspaceResource: {
             /** Format: uuid */
             id?: string;
             name?: string;
@@ -855,7 +1500,12 @@ export interface components {
             endAt?: string;
             cancellable?: boolean;
         };
-        Event: {
+        RequestDetail: {
+            request?: components["schemas"]["RequestItem"];
+            purpose?: string;
+            timeline?: components["schemas"]["WorkspaceEvent"][];
+        };
+        WorkspaceEvent: {
             /** Format: uuid */
             id?: string;
             action?: string;
@@ -866,11 +1516,6 @@ export interface components {
             actorName?: string;
             /** Format: date-time */
             occurredAt?: string;
-        };
-        RequestDetail: {
-            request?: components["schemas"]["RequestItem"];
-            purpose?: string;
-            timeline?: components["schemas"]["Event"][];
         };
         Day: {
             /** Format: date */
@@ -938,11 +1583,6 @@ export interface components {
             maintenance?: number;
             /** Format: int64 */
             unread?: number;
-        };
-        Technician: {
-            /** Format: uuid */
-            id?: string;
-            displayName?: string;
         };
         TicketEvent: {
             fromState?: string;
@@ -1085,7 +1725,523 @@ export interface operations {
             };
         };
     };
+    workflows: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Catalog"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     publish: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Publication"];
+                };
+            };
+        };
+    };
+    draft: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Board"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
+    transition: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketTransition"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
+    restoreOutage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
+    activateOutage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutageEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketView"];
+                };
+            };
+        };
+    };
+    decide: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RequestView"];
+                };
+            };
+        };
+    };
+    assign: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resources: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Resource"][];
+                };
+            };
+        };
+    };
+    create_2: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResourceEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    policy: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    outage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Closure"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    act: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Action"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    act_1: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Action"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    requests: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RequestView"][];
+                };
+            };
+        };
+    };
+    submit: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Submission"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RequestView"];
+                };
+            };
+        };
+    };
+    resubmit: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Submission"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RequestView"];
+                };
+            };
+        };
+    };
+    publish_1: {
         parameters: {
             query?: never;
             header: {
@@ -1141,7 +2297,7 @@ export interface operations {
             };
         };
     };
-    workflows: {
+    workflows_1: {
         parameters: {
             query?: never;
             header: {
@@ -1158,7 +2314,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["Definition"][];
+                    "*/*": components["schemas"]["WorkspaceDefinition"][];
                 };
             };
         };
@@ -1208,7 +2364,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["Resource"];
+                    "*/*": components["schemas"]["WorkspaceResource"];
                 };
             };
         };
@@ -1226,7 +2382,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResourceEdit"];
+                "application/json": components["schemas"]["WorkspaceResourceEdit"];
             };
         };
         responses: {
@@ -1241,7 +2397,7 @@ export interface operations {
             };
         };
     };
-    resources: {
+    resources_1: {
         parameters: {
             query?: {
                 q?: string;
@@ -1260,7 +2416,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["Resource"][];
+                    "*/*": components["schemas"]["WorkspaceResource"][];
                 };
             };
         };
@@ -1276,7 +2432,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ResourceEdit"];
+                "application/json": components["schemas"]["WorkspaceResourceEdit"];
             };
         };
         responses: {
@@ -1291,7 +2447,7 @@ export interface operations {
             };
         };
     };
-    requests: {
+    requests_1: {
         parameters: {
             query?: {
                 q?: string;
@@ -1315,7 +2471,7 @@ export interface operations {
             };
         };
     };
-    submit: {
+    submit_1: {
         parameters: {
             query?: never;
             header: {
@@ -1327,7 +2483,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Submission"];
+                "application/json": components["schemas"]["WorkspaceSubmission"];
             };
         };
         responses: {
@@ -1342,7 +2498,7 @@ export interface operations {
             };
         };
     };
-    resubmit: {
+    resubmit_1: {
         parameters: {
             query?: never;
             header: {
@@ -1490,7 +2646,7 @@ export interface operations {
             };
         };
     };
-    transition: {
+    transition_1: {
         parameters: {
             query?: never;
             header: {
@@ -1516,7 +2672,7 @@ export interface operations {
             };
         };
     };
-    decide: {
+    decide_1: {
         parameters: {
             query?: never;
             header: {
@@ -1724,6 +2880,125 @@ export interface operations {
             };
         };
     };
+    detail: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TicketItem"];
+                };
+            };
+        };
+    };
+    tasks: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaskView"][];
+                };
+            };
+        };
+    };
+    calendar: {
+        parameters: {
+            query: {
+                from: string;
+                until: string;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Busy"][];
+                };
+            };
+        };
+    };
+    bookings: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Booking"][];
+                };
+            };
+        };
+    };
+    request: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RequestView"];
+                };
+            };
+        };
+    };
     departments: {
         parameters: {
             query?: never;
@@ -1792,7 +3067,7 @@ export interface operations {
             };
         };
     };
-    request: {
+    request_1: {
         parameters: {
             query?: never;
             header: {
@@ -1932,7 +3207,7 @@ export interface operations {
             };
         };
     };
-    calendar: {
+    calendar_1: {
         parameters: {
             query: {
                 from: string;
@@ -1977,7 +3252,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["Event"][];
+                    "*/*": components["schemas"]["WorkspaceEvent"][];
                 };
             };
         };

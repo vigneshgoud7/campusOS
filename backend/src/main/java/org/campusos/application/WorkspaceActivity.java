@@ -2,6 +2,7 @@ package org.campusos.application;
 
 import static org.campusos.application.WorkspaceAccess.*;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
@@ -21,6 +22,7 @@ class WorkspaceActivity {
     record Preferences(String theme) {}
     record Notice(UUID id, String summary, boolean read, long sequence) {}
     record Inbox(List<Notice> items, long unread) {}
+    @Schema(name = "WorkspaceEvent")
     record Event(UUID id, String action, String targetKind, UUID targetId, String label, String actorName,
                  OffsetDateTime occurredAt) {}
 
@@ -28,7 +30,7 @@ class WorkspaceActivity {
         var row = db.sql("select display_name, workspace_theme from memberships where tenant_id=? and id=?")
                 .params(actor.tenant(), actor.member()).query().singleRow();
         var views = new java.util.ArrayList<>(List.of("overview", "calendar", "requests",
-                "maintenance", "resources", "notifications", "settings"));
+                "maintenance", "resources", "notifications", "settings", "graph-workflows", "resource-policies", "maintenance-outages"));
         if (actor.has("FACULTY", "HOD", "CAMPUS_ADMIN", "RESOURCE_MANAGER", "INSTITUTION_ADMIN")) views.add("approvals");
         if (actor.institutionAdmin()) views.add("workflows");
         if (actor.fullAudit() || !actor.auditCampuses().isEmpty()) {
