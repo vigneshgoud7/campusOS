@@ -16,16 +16,12 @@ const labels:Record<View,string>={overview:'Overview',calendar:'Resource calenda
   resources:'Resources',maintenance:'Maintenance',analytics:'Analytics',audit:'Audit history',workflows:'Workflow designer',
   notifications:'Notifications',settings:'Profile & settings',administration:'Administration',
   'graph-workflows':'Graph workflows','resource-policies':'Reservation policies','maintenance-outages':'Maintenance and outages'}
-const featureIcons:Partial<Record<View, IconName>> = {
-  'graph-workflows':'workflows', 'resource-policies':'resources', 'maintenance-outages':'maintenance',
-}
 const featureParents:Partial<Record<View,View>> = {
   'graph-workflows':'requests', 'resource-policies':'resources', 'maintenance-outages':'maintenance',
 }
 
-function viewIcon(view:View):IconName {
-  return featureIcons[view] ?? view as IconName
-}
+const searchIcons:Partial<Record<View,IconName>>={'graph-workflows':'workflows','resource-policies':'resources','maintenance-outages':'maintenance'}
+const viewIcon=(view:View):IconName=>searchIcons[view] ?? view as IconName
 const routes=new Set(Object.keys(labels))
 const route=()=>{
   const [name,id]=location.hash.replace(/^#\/?/,'').split('/')
@@ -63,10 +59,8 @@ export function WorkspaceShell(input:ShellProps) {
 
 function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,initialProfile,refreshProfile}:ShellProps&{api:WorkspaceApi;initialProfile:Profile;refreshProfile:()=>void}) {
   const [current,setCurrent]=useState(route)
-  const [collapsed,setCollapsed]=useState(()=>localStorage.getItem('campusos-sidebar')==='collapsed')
   const [mobile,setMobile]=useState(false)
   const [search,setSearch]=useState(false)
-  const [moreOpen,setMoreOpen]=useState(false)
   const notifications=useRemote<Inbox>(api,'/notifications',20000)
   const profile=initialProfile
   const view=profile.views.includes(current.view)?current.view:'overview'
@@ -105,12 +99,6 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
   useEffect(()=>{
     setTheme(profile.theme)
   },[profile.theme,setTheme])
-  useEffect(()=>{
-    localStorage.setItem('campusos-sidebar',collapsed?'collapsed':'expanded')
-  },[collapsed])
-  useEffect(()=>{
-    setMoreOpen(moreViews.includes(activeNav))
-  },[activeNav])
 
   async function updateTheme(mode:Theme) {
     const saved=await api<Profile>('/profile',{method:'PUT',body:{theme:mode}})
@@ -137,41 +125,31 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
     default:content=<Overview api={api} profile={profile} campuses={campuses} navigate={navigate}/>
   }
   const unread=notifications.data?.unread??0
-  const availableTools=moreViews.filter(page=>profile.views.includes(page))
-  const navLink=(page:View)=><a className="nav-link" key={page} title={labels[page]} aria-label={labels[page]}
-    aria-current={page===activeNav?'page':undefined} href={'#/'+page} onClick={()=>setMobile(false)}>
-    <Icon name={viewIcon(page)} size={18}/><span>{labels[page]}</span>
-  </a>
+  const navLink=(page:View)=><a className="nav-link" key={page} aria-current={page===activeNav?'page':undefined}
+    href={'#/'+page} onClick={()=>setMobile(false)}>{labels[page]}</a>
+  const daily=mainViews.filter(page=>profile.views.includes(page))
+  const tools=moreViews.filter(page=>profile.views.includes(page))
 
-  return <div className={'app-shell'+(collapsed?' collapsed':'')+(mobile?' nav-open':'')}>
+  return <div className={'app-shell'+(mobile?' nav-open':'')}>
     <a className="skip-link" href="#workspace-main" onClick={event=>{event.preventDefault();document.querySelector<HTMLElement>('#workspace-main')?.focus()}}>Skip to content</a>
     {mobile && <button className="nav-scrim" aria-label="Close navigation" onClick={()=>setMobile(false)}/>}
     <aside className="sidebar" id="workspace-navigation">
       <div className="sidebar-top"><a href="#/overview" aria-label="CampusOS overview"><Brand/></a><button className="icon-button sidebar-close" onClick={()=>setMobile(false)} aria-label="Close navigation"><Icon name="close"/></button></div>
-      <div className="tenant-box"><span className="tenant-icon"><Icon name="campus" size={20}/></span><div>{switcher}</div><Icon name="chevronDown" size={15}/></div>
+      <div className="tenant-box">{switcher}</div>
+      <button className="search-trigger" onClick={()=>{setMobile(false);setSearch(true)}} aria-label="Search workspace"><Icon name="search" size={16}/><span>Search</span><kbd>Ctrl K</kbd></button>
       <nav className="sidebar-nav" aria-label="Workspace navigation">
-        {mainViews.filter(page=>profile.views.includes(page)).map(navLink)}
-        {!!availableTools.length && <div className="nav-additional">
-          <button type="button" className="nav-link nav-more" title="More" aria-label="More"
-            aria-expanded={moreOpen} aria-controls="workspace-tools" onClick={()=>setMoreOpen(open=>!open)}>
-            <Icon name="more" size={18}/><span>More</span><span className="nav-chevron"><Icon name={moreOpen?'chevronUp':'chevronDown'} size={14}/></span>
-          </button>
-          <div id="workspace-tools" hidden={!moreOpen}>{availableTools.map(navLink)}</div>
-        </div>}
+        <div>{daily.map(navLink)}</div>
+        {!!tools.length && <div>{tools.map(navLink)}</div>}
       </nav>
-      <div className="sidebar-bottom"><SignOut csrf={csrf}/></div>
+      <div className="sidebar-bottom">
+        <a href="#/notifications" className="nav-link" aria-label="Notifications" aria-current={view==='notifications'?'page':undefined}
+          aria-description={unread>0?unread+' unread':undefined} onClick={()=>setMobile(false)}>Notifications{unread>0&&<span className="count">{unread}</span>}</a>
+        <a href="#/settings" className="nav-link" aria-label="Profile & settings" aria-current={view==='settings'?'page':undefined}
+          onClick={()=>setMobile(false)}><span className="avatar">{initials(profile.displayName)}</span><span className="who">{profile.displayName}</span></a>
+      </div>
     </aside>
-    <div className={'workspace-body'+(view==='overview'?' overview-body':'')} inert={mobile}>
-      <header className="topbar">
-        <div className="topbar-start"><button className="icon-button mobile-menu" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobile} onClick={()=>setMobile(open=>!open)}><Icon name="menu"/></button>
-          <button className="icon-button desktop-menu" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} aria-controls="workspace-navigation" aria-expanded={!collapsed} onClick={()=>setCollapsed(open=>!open)}><Icon name="collapse"/></button>
-          <button className="global-trigger" onClick={()=>setSearch(true)} aria-label="Search workspace"><Icon name="search" size={17}/><span>Search workspace</span><kbd>Ctrl K</kbd></button>
-        </div>
-        <div className="topbar-end">
-          <a href="#/notifications" className="icon-button bell" aria-label="Notifications"
-            aria-description={unread>0?unread+' unread':undefined} title="Notifications"><Icon name="notifications" size={20}/>{unread>0&&<i/>}</a>
-          <a href="#/settings" aria-label="Profile & settings" title="Profile & settings" className="avatar top-avatar">{initials(profile.displayName)}</a></div>
-      </header>
+    <div className="workspace-body" inert={mobile}>
+      <header className="topbar"><button className="icon-button" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobile} onClick={()=>setMobile(true)}><Icon name="menu"/></button><Brand/></header>
       <main id="workspace-main" className="content" tabIndex={-1}>
         {content}
       </main>

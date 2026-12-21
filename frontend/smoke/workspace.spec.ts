@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomUUID } from 'node:crypto'
-import { openWorkspaceTools } from './localIdentity'
 
 test.skip(process.env.CAMPUSOS_TEST_WORKSPACE !== '1', 'Exercises an isolated organization in the local Compose demo')
 test.setTimeout(180_000)
@@ -66,7 +65,6 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
   const base='/api/v1/operations'
   try {
     const adminHeaders=await login(page,tenant,true)
-    await openWorkspaceTools(page)
     await page.getByRole('link',{name:'Resources',exact:true}).click()
     await page.getByRole('button',{name:'Add resource'}).click()
     await page.getByLabel('Resource name').fill('Concurrency Lab')
@@ -88,7 +86,6 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
 
     const studentHeaders=await login(student,tenant)
     await expect(student.getByRole('region',{name:'Recent requests'})).toContainText('No requests yet.')
-    await openWorkspaceTools(student)
     await expect(student.getByRole('link',{name:'Maintenance',exact:true})).toBeVisible()
     await expect(student.getByRole('link',{name:'Audit history'})).toHaveCount(0)
     await student.getByRole('button',{name:'Search workspace'}).click()
@@ -135,7 +132,6 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
     expect(calendar.status(),await calendar.text()).toBe(200)
     expect(await calendar.json()).toMatchObject([{resourceName:'Concurrency Lab',state:'CONFIRMED'}])
 
-    await openWorkspaceTools(page)
     await page.getByRole('link',{name:'Analytics'}).click()
     await expect(page.getByRole('heading',{name:'Request volume'})).toBeVisible()
     await page.getByRole('link',{name:'Audit history'}).click()

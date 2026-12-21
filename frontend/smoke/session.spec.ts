@@ -52,6 +52,7 @@ test('session rotation, CSRF, authorized switching, stale tabs and logout', asyn
   expect((await http.get('/api/v1/workspace', { headers: { 'X-Institution-Id': alder } })).status()).toBe(409)
   expect((await http.post('/api/logout')).status()).toBe(403)
   const oldSession = (await page.context().cookies()).filter(c => c.name === 'CAMPUSOS_SESSION')
+  await page.getByRole('link', { name: 'Profile & settings' }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.waitForURL('**/protocol/openid-connect/logout**')
   const confirm = page.locator('#kc-logout')

@@ -11,11 +11,6 @@ export function sql(statement:string) {
   }).toString().trim()
 }
 
-export async function openWorkspaceTools(page:Page) {
-  const more=page.getByRole('button',{name:'More',exact:true})
-  if (await more.getAttribute('aria-expanded')!=='true') await more.click()
-}
-
 export async function signIn(page:Page,tenant:string,admin:boolean) {
   await page.goto('/api/login/start/keycloak')
   await page.locator('#username').fill(admin?'local-admin':'local-probe')
