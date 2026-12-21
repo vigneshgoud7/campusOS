@@ -17,6 +17,7 @@ const paths = {
   administration:'M16 21v-2.5A3.5 3.5 0 0 0 12.5 15h-6A3.5 3.5 0 0 0 3 18.5V21 M9.5 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM17 5a3.5 3.5 0 0 1 0 7m4 9v-2a4 4 0 0 0-3-4',
   search:'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15Zm5.5-2 5 5',
   menu:'M3 5h18M3 12h18M3 19h18',collapse:'M4 4h16v16H4z M9 4v16m7-11-3 3 3 3',
+  more:'M5 12h.01M12 12h.01M19 12h.01',
   campus:'M3 21h18M4 9l8-5 8 5v2H4V9Zm2 2v7m4-7v7m4-7v7m4-7v7M3 18h18',
   chevronDown:'m6 9 6 6 6-6',chevronRight:'m9 6 6 6-6 6',chevronLeft:'m15 6-6 6 6 6',chevronUp:'m6 15 6-6 6 6',
   arrow:'M4 12h15m-6-6 6 6-6 6',arrowUpRight:'M7 17 17 7M7 7h10v10',
@@ -43,7 +44,7 @@ export function Badge({state}:{state:string}) {
   return <span className={'badge badge-' + state.toLowerCase().replaceAll('_','-')}><span />{words(state)}</span>
 }
 export function Brand() {
-  return <span className="brand"><span className="brand-mark"><Icon name="logo" size={23}/></span><span className="brand-text">Campus<span>OS</span><small>OPERATIONS PLATFORM</small></span></span>
+  return <span className="brand"><span className="brand-mark"><Icon name="campus" size={20}/></span><span className="brand-text">CampusOS</span></span>
 }
 export function Empty({icon='layers',title,description,action}:{icon?:IconName;title:string;description?:string;action?:ReactNode}) {
   return <div className="empty"><span className="empty-icon"><Icon name={icon} size={24}/></span><strong>{title}</strong>{description && <p>{description}</p>}{action}</div>

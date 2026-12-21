@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { createHmac, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { openWorkspaceTools } from './localIdentity'
 
 test.skip(process.env.CAMPUSOS_TEST_ADMIN !== '1', 'Uses temporary local PostgreSQL fixtures')
 test.setTimeout(120_000)
@@ -34,7 +35,8 @@ test('MFA admin manages units, memberships and grants with live campus and deleg
     await page.locator('#otp').fill(otp(process.env.CAMPUSOS_ADMIN_OTP!,Date.parse(clock.headers().date)))
     await page.locator('#kc-login').click()
     await page.getByLabel('Active institution').selectOption(tenant)
-    await page.getByRole('button',{name:'Administration',exact:true}).click()
+    await openWorkspaceTools(page)
+    await page.getByRole('link',{name:'Administration',exact:true}).click()
     const csrf=(await (await page.request.get('/api/v1/csrf')).json()).token
     const headers={'X-Institution-Id':tenant,'X-CSRF-TOKEN':csrf}
     const url='/api/v1/admin'

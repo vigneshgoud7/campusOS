@@ -20,7 +20,7 @@ export function Notifications({api,onRead}:{api:WorkspaceApi;onRead:()=>void}) {
       <button aria-pressed={!unreadOnly} onClick={()=>setUnreadOnly(false)}>All</button><button aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(true)}>Unread</button></div>}>
       {command.error && <ErrorState message={command.error}/>}
       <Content remote={list}>{shown?.length ? <div className="notification-list">{shown.map(item=><div className="notification-item" key={item.id}>
-        <span className={'row-icon '+(item.read?'neutral':'purple')}><Icon name="notifications" size={18}/></span><span><strong>{item.summary}</strong><small>{item.read?'Read':'Unread'}</small></span>
+        <span className={'row-icon '+(item.read?'neutral':'accent')}><Icon name="notifications" size={18}/></span><span><strong>{item.summary}</strong><small>{item.read?'Read':'Unread'}</small></span>
         {!item.read && <button className="button secondary compact" disabled={command.busy} onClick={()=>mark(item.id)}>Mark as read</button>}
       </div>)}</div> : <Empty icon="notifications" title={unreadOnly?'No unread notifications':'No notifications yet'} description="New activity that needs your attention appears here."/>}</Content>
     </Panel>
@@ -74,9 +74,12 @@ export function Workflows({api,id,navigate}:{api:WorkspaceApi;id?:string;navigat
   const remote=useRemote<Definition[]>(api,'/workflows')
   const selected=remote.data?.find(d=>d.id===id)
   return <>
-    <PageTitle title="Workflow designer" description="Create and publish the review stages that requests follow." action={<button className="button primary" onClick={()=>navigate('workflows','new')}><Icon name="plus" size={17}/> New workflow</button>}/>
+    <PageTitle title="Workflow designer" action={<>
+      <a className="button secondary" href="#/graph-workflows">Graph workflows</a>
+      <button className="button primary" onClick={()=>navigate('workflows','new')}><Icon name="plus" size={17}/> New workflow</button>
+    </>}/>
     <div className="design-layout">
-      <Panel title="Workflow library"><Content remote={remote}>{remote.data?.length ? <div className="record-list">{remote.data.map(d=><button key={d.id} className="record-row" aria-current={d.id===id?'true':undefined} onClick={()=>navigate('workflows',d.id)}><span className="row-icon purple"><Icon name="workflows" size={18}/></span><span><strong>{d.name}</strong><small>{d.published?'Published · v'+d.published:'Draft'} · {d.stages.length} stages</small></span><Icon name="chevronRight" size={17}/></button>)}</div> :
+      <Panel title="Workflow library"><Content remote={remote}>{remote.data?.length ? <div className="record-list">{remote.data.map(d=><button key={d.id} className="record-row" aria-current={d.id===id?'true':undefined} onClick={()=>navigate('workflows',d.id)}><span className="row-icon accent"><Icon name="workflows" size={18}/></span><span><strong>{d.name}</strong><small>{d.published?'Published · v'+d.published:'Draft'} · {d.stages.length} stages</small></span><Icon name="chevronRight" size={17}/></button>)}</div> :
         <Empty icon="workflows" title="No workflows yet" description="Create a workflow to define who reviews new requests."/>}</Content></Panel>
       {id==='new' || selected ? <WorkflowEditor key={selected?.id??'new'} api={api} item={selected} reloading={remote.loading} saved={(selectedId)=>{remote.reload();navigate('workflows',selectedId)}} refresh={remote.reload}/> :
         <Panel title="Workflow editor"><Empty icon="workflows" title="Select a workflow" description="Choose a workflow from the library or create a new one."/></Panel>}

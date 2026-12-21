@@ -7,7 +7,8 @@ A student should be able to see who owns the next decision on a lab request. A t
 | Who can do what, and how will we know it works? | [Product requirements and SRS](REQUIREMENTS.md) |
 | Which components must succeed together? | [System architecture and module interactions](SYSTEM_DESIGN.md) |
 | What happens on a race, retry, or denied request? | [Application contracts and sequences](LOW_LEVEL_DESIGN.md) |
-| Which relationships does PostgreSQL enforce? | [Logical schema and ER diagrams](DATA_MODEL.md) |
+| Which relationships does PostgreSQL enforce? | [Physical schema and ER diagrams](DATA_MODEL.md) |
+| What changes with the unread notification index? | [Database verification and query plans](DATABASE_VERIFICATION.md) |
 | Which dependencies earn their cost? | [Technology choices and compatibility](TECHNOLOGY.md) |
 | Where does the code go, and what proves each phase works? | [Repository and implementation roadmap](ROADMAP.md) |
 | What is complete and what needs review? | [Project status](../PROJECT_STATUS.md) |

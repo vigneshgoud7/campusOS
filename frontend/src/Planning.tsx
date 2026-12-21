@@ -30,10 +30,9 @@ export function SearchField({value:query,onChange,label='Filter records'}:{value
 }
 
 export function RequestTable({items,open}:{items:RequestItem[];open:(id:string)=>void}) {
-  return <div className="table-scroll"><table><thead><tr><th>Request</th><th>Status</th><th>Submitted</th><th><span className="sr-only">Open request</span></th></tr></thead>
+  return <div className="table-scroll request-table"><table><thead><tr><th>Request</th><th>Status</th><th>Submitted</th></tr></thead>
     <tbody>{items.map(item=><tr key={item.id}><td><button className="link table-name" onClick={()=>open(item.id)}>{item.title}</button><small>{item.resourceName ?? item.workflowName}</small></td>
-      <td><Badge state={item.state}/></td><td className="muted">{date(item.submittedAt,{month:'short',day:'numeric',year:'numeric'})}</td>
-      <td><button className="icon-button" aria-label={'View '+item.title} onClick={()=>open(item.id)}><Icon name="arrowUpRight" size={17}/></button></td></tr>)}</tbody></table></div>
+      <td><Badge state={item.state}/></td><td className="muted">{date(item.submittedAt,{month:'short',day:'numeric',year:'numeric'})}</td></tr>)}</tbody></table></div>
 }
 
 export function Requests({api,id,navigate}:{api:WorkspaceApi;id?:string;navigate:Navigate}) {
@@ -46,7 +45,10 @@ export function Requests({api,id,navigate}:{api:WorkspaceApi;id?:string;navigate
   const action=useCommand()
   const item=detail.data?.request
   return <>
-    <PageTitle title="My requests" description="Submit campus requests and follow each decision." action={<button className="button primary" onClick={()=>navigate('requests','new')}><Icon name="plus" size={17}/> New request</button>}/>
+    <PageTitle title="My requests" action={<>
+      <a className="button secondary" href="#/graph-workflows">Graph workflows</a>
+      <button className="button primary" onClick={()=>navigate('requests','new')}><Icon name="plus" size={17}/> New request</button>
+    </>}/>
     <Panel title="Request history" action={<SearchField value={query} onChange={setQuery} label="Filter requests"/>}>
       <Content remote={list}>{list.data?.length ? <RequestTable items={list.data} open={request=>navigate('requests',request)}/> :
         <Empty icon="requests" title={query?'No matching requests':'No requests yet'} description={query?'Try a different search.':'Submitted requests and their decisions will appear here.'}/>}</Content>
@@ -132,10 +134,10 @@ export function Approvals({api,navigate,id}:{api:WorkspaceApi;navigate:Navigate;
     })
   }
   return <>
-    <PageTitle title="Approval inbox" description="Review requests currently assigned to you."/>
+    <PageTitle title="Approval inbox" action={<a className="button secondary" href="#/graph-workflows">Graph workflows</a>}/>
     {result && <p className="inline-info" role="status"><Icon name={result.state==='ALLOCATION_CONFLICT'?'info':'check'}/>{result.state==='ALLOCATION_CONFLICT'?'Decision recorded. The requested slot could not be allocated.':'Decision recorded.'}<Badge state={result.state}/></p>}
     <Panel title="Assigned reviews" subtitle={list.data ? list.data.length+' awaiting your decision' : undefined}>
-      <Content remote={list}>{list.data?.length ? <div className="record-list">{list.data.map(row=><button className="record-row" key={row.id} onClick={()=>{setOutcome('APPROVE');navigate('approvals',row.id)}}><span className="row-icon purple"><Icon name="approvals" size={18}/></span><span><strong>{row.title}</strong><small>{row.stage}{row.resourceName?' · '+row.resourceName:''}</small></span><Badge state="PENDING"/><Icon name="chevronRight" size={18}/></button>)}</div> :
+      <Content remote={list}>{list.data?.length ? <div className="record-list">{list.data.map(row=><button className="record-row" key={row.id} onClick={()=>{setOutcome('APPROVE');navigate('approvals',row.id)}}><span className="row-icon accent"><Icon name="approvals" size={18}/></span><span><strong>{row.title}</strong><small>{row.stage}{row.resourceName?' · '+row.resourceName:''}</small></span><Badge state="PENDING"/><Icon name="chevronRight" size={18}/></button>)}</div> :
       <Empty icon="approvals" title="You’re all caught up" description="Requests assigned to you will appear here."/>}</Content>
     </Panel>
     {id && <Dialog title={task?.title ?? 'Assigned review'} onClose={()=>navigate('approvals')} wide>

@@ -42,7 +42,7 @@ class DatabaseSchemaTest {
             admin.commit();
         }
         flyway = config.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(8);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
@@ -305,6 +305,33 @@ class DatabaseSchemaTest {
             insert into allocations(tenant_id,resource_id,reservation_id,slot)
             values (?,?,?,?::tstzrange) returning id
             """;
+
+    @Test
+    void ticketLinkedOutagesMustUseTheTicketsResource() throws SQLException {
+        try (var db = runtime()) {
+            context(db, alderInstitution);
+            Lab lab = lab(db);
+            UUID other = id(db, """
+                    insert into resources(tenant_id,campus_id,type,name,capacity,status)
+                    select tenant_id,campus_id,'LAB','Second laboratory',1,'ACTIVE'
+                    from resources where tenant_id=? and id=? returning id
+                    """, alderInstitution, lab.resource());
+            UUID ticket = id(db, """
+                    insert into maintenance_tickets(tenant_id,reporter_id,campus_id,resource_id,category,
+                                                    description,priority,severity,state)
+                    select tenant_id,?,campus_id,id,'EQUIPMENT','Fault reported','NORMAL','MODERATE','OPEN'
+                    from resources where tenant_id=? and id=? returning id
+                    """, lab.member(), alderInstitution, lab.resource());
+            String close = """
+                    insert into resource_closures(tenant_id,resource_id,ticket_id,slot,reason)
+                    values (?,?,?,?::tstzrange,'Repair') returning id
+                    """;
+            expectFailure(db, "23503", close, alderInstitution, other, ticket, SLOT);
+            id(db, close, alderInstitution, lab.resource(), ticket, SLOT);
+            id(db, close, alderInstitution, other, null, SLOT);
+            db.rollback();
+        }
+    }
 
     @Test
     void explainResourceLookupAsTheRuntimeRole() throws Exception {

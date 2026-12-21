@@ -17,12 +17,14 @@ export function Resources({api,id,navigate,campuses,profile}:{api:WorkspaceApi;i
   const shown=list.data?.filter(item=>!type || item.type===type)
   const close=()=>{setEditing(false);navigate('resources')}
   return <>
-    <PageTitle title="Resources" description="Browse and manage spaces and equipment across your institution."
-      action={canAdd && <button className="button primary" onClick={()=>navigate('resources','new')}><Icon name="plus" size={17}/> Add resource</button>}/>
+    <PageTitle title="Resources" action={<>
+      <a className="button secondary" href="#/resource-policies">Reservation policies</a>
+      {canAdd && <button className="button primary" onClick={()=>navigate('resources','new')}><Icon name="plus" size={17}/> Add resource</button>}
+    </>}/>
     <Panel title="Resource catalog" action={<div className="toolbar"><SearchField label="Search resources" value={query} onChange={setQuery}/>
       <select aria-label="Resource type" value={type} onChange={e=>setType(e.target.value)}><option value="">All types</option>{resourceTypes.map(t=><option key={t} value={t}>{words(t)}</option>)}</select></div>}>
       <Content remote={list}>{shown?.length ? <div className="table-scroll"><table><thead><tr><th>Resource</th><th>Campus</th><th>Capacity</th><th>Status</th><th><span className="sr-only">View</span></th></tr></thead><tbody>
-        {shown.map(item=><tr key={item.id}><td className="table-item"><span className="row-icon purple"><Icon name="resources" size={17}/></span><span><button className="link table-name" onClick={()=>navigate('resources',item.id)}>{item.name}</button><small>{words(item.type)}</small></span></td><td>{item.campusName}</td><td>{item.capacity}</td><td><Badge state={item.status}/></td><td><button className="icon-button" aria-label={'View '+item.name} onClick={()=>navigate('resources',item.id)}><Icon name="arrowUpRight" size={17}/></button></td></tr>)}
+        {shown.map(item=><tr key={item.id}><td className="table-item"><span className="row-icon accent"><Icon name="resources" size={17}/></span><span><button className="link table-name" onClick={()=>navigate('resources',item.id)}>{item.name}</button><small>{words(item.type)}</small></span></td><td>{item.campusName}</td><td>{item.capacity}</td><td><Badge state={item.status}/></td><td><button className="icon-button" aria-label={'View '+item.name} onClick={()=>navigate('resources',item.id)}><Icon name="arrowUpRight" size={17}/></button></td></tr>)}
       </tbody></table></div> : <Empty icon="resources" title={query||type?'No matching resources':'No resources yet'} description="Available rooms, laboratories and equipment appear here."/>}</Content>
     </Panel>
     {id==='new' && canAdd && <ResourceForm api={api} campuses={campuses} close={close} saved={resource=>{list.reload();navigate('resources',resource)}}/>}
@@ -59,7 +61,7 @@ function ResourceForm({api,item,campuses,close,saved}:{api:WorkspaceApi;item?:Re
 
 const columns = [
   {title:'Reported',states:['OPEN','REOPENED'],tone:'blue'},
-  {title:'Triage and assignment',states:['TRIAGED','ASSIGNED'],tone:'purple'},
+  {title:'Triage and assignment',states:['TRIAGED','ASSIGNED'],tone:'accent'},
   {title:'In progress',states:['IN_PROGRESS'],tone:'orange'},
   {title:'Completed',states:['RESOLVED','CLOSED','CANCELLED'],tone:'green'},
 ]
@@ -73,7 +75,10 @@ export function Maintenance({api,id,navigate,campuses}:{api:WorkspaceApi;id?:str
   const shown=list.data?.filter(t=>!priority || t.priority===priority)
   const refresh=()=>{list.reload();tickets.reload()}
   return <>
-    <PageTitle title="Maintenance" description="Report issues, coordinate repairs, and track service status." action={<button className="button primary" onClick={()=>navigate('maintenance','new')}><Icon name="plus" size={17}/> Report an issue</button>}/>
+    <PageTitle title="Maintenance" action={<>
+      <a className="button secondary" href="#/maintenance-outages">Maintenance and outages</a>
+      <button className="button primary" onClick={()=>navigate('maintenance','new')}><Icon name="plus" size={17}/> Report an issue</button>
+    </>}/>
     <div className="panel filters"><SearchField label="Find tickets" value={query} onChange={setQuery}/><select aria-label="Filter by priority" value={priority} onChange={e=>setPriority(e.target.value)}><option value="">All priorities</option>{priorities.map(p=><option key={p} value={p}>{words(p)}</option>)}</select></div>
     <Content remote={list}><div className="maintenance-board">{columns.map(column=>{
       const items=shown?.filter(ticket=>column.states.includes(ticket.state))??[]

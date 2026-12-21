@@ -19,6 +19,7 @@ test('publish revisions, return and resubmit a pinned request, then approve it',
   const review=await browser.newPage({baseURL:'http://127.0.0.1:18080'})
   try {
     await signIn(page,tenant,true)
+    await page.getByRole('link',{name:'My requests',exact:true}).click()
     await page.getByRole('link',{name:'Graph workflows'}).click()
     await page.getByText('Workflow editor',{exact:true}).click()
     await page.getByLabel('Workflow name').fill('Equipment review')
@@ -43,6 +44,7 @@ test('publish revisions, return and resubmit a pinned request, then approve it',
     await page.getByRole('button',{name:'Publish version'}).click()
     await expect(page.getByText(/draft 3 · published v2/)).toBeVisible()
     await signIn(review,tenant,false)
+    await review.getByRole('link',{name:'My requests',exact:true}).click()
     await review.getByRole('link',{name:'Graph workflows'}).click()
     await review.getByText('Review inbox (1)',{exact:true}).click()
     await review.getByLabel('Decision',{exact:true}).selectOption('RETURN')

@@ -25,14 +25,9 @@ function ServiceStatus() {
 
 function Entrance({children}:{children:ReactNode}) {
   return <main className="entrance">
-    <div className="entrance-main"><Brand/><section className="entrance-form">{children}</section><ServiceStatus/></div>
-    <div className="entrance-visual"><div className="entrance-grid" aria-hidden="true"/><div className="entrance-illustration" aria-hidden="true">
-      <div className="illustration-halo"/><div className="illustration-center"><Icon name="campus" size={130}/></div>
-      <span className="illustration-chip chip-calendar"><Icon name="calendar" size={27}/></span>
-      <span className="illustration-chip chip-approval"><Icon name="approvals" size={27}/></span>
-      <span className="illustration-chip chip-maintenance"><Icon name="maintenance" size={26}/></span></div>
-      <div className="entrance-copy"><h2>Campus operations<br/>in one workspace.</h2><p>Coordinate requests, shared spaces, and maintenance across your institution.</p></div>
-    </div>
+    <header className="entrance-header"><Brand/></header>
+    <section className="entrance-form">{children}</section>
+    <footer className="entrance-footer"><ServiceStatus/></footer>
   </main>
 }
 
@@ -98,15 +93,15 @@ export default function InstitutionWorkspace() {
       </select></label>
     if (id && selected) return <WorkspaceShell key={id} tenant={id} institution={selected.name??'Campus workspace'}
       campuses={view.campuses} csrf={view.csrf} switcher={<>{selector}{message && <small role="alert">{message}</small>}</>} theme={theme} setTheme={setTheme}/>
-    return <Entrance><div className="entrance-icon"><Icon name="campus" size={25}/></div><h1>Choose your institution</h1>
-      <p>{institutions.length?'Select a workspace to continue.':'You have no active institution memberships.'}</p>
+    return <Entrance><h1>Choose your institution</h1>
+      {!institutions.length && <p>You have no active institution memberships.</p>}
       {!!institutions.length && selector}{message && <ErrorState message={message}/>}<div className="entrance-actions"><SignOut csrf={view.csrf}/></div></Entrance>
   }
 
-  return <Entrance><div className="entrance-icon"><Icon name="logo" size={26}/></div><h1>Institution workspace</h1>
+  return <Entrance><h1>{view.kind==='denied'?'Access unavailable':'Sign in'}</h1>
     {view.kind==='loading'?<Loading label="Checking session"/>:view.kind==='denied'?
       <><p>This account has no active CampusOS profile.</p><SignOut csrf={view.csrf}/></>:
-      <><p>Sign in with your institutional account to access CampusOS.</p>
+      <><p>Use your institutional account to continue.</p>
       {view.kind==='unavailable' && <ErrorState message="Workspace unavailable. Check the connection and try again." retry={()=>location.reload()}/>}
       {new URLSearchParams(location.search).get('login')==='failed' && <ErrorState message="Sign-in could not be completed. Try again."/>}
       <a className="button primary sign-in" href="/api/login/start/keycloak">Sign in with Keycloak <Icon name="arrow" size={18}/></a></>}

@@ -22,7 +22,7 @@ The backend Docker build uses the Apache Maven Wrapper, verifies the Maven distr
 
 For an existing Phase 2 checkout, rerun `./infrastructure/init-local.ps1` before Compose startup. It adds missing settings while preserving existing credentials. Compose runs the `provision` job to create the dedicated migration login and install btree_gist. The `migrate` job applies and validates the versioned Flyway migrations in the campusos schema. The API starts after both jobs exit successfully. To revalidate the running database, use `docker compose run --rm --no-deps migrate`. Keep published migration files unchanged and add new versions for later changes.
 
-The verification profile rehearses migration from an empty schema, upgrades a populated V2 schema, validates checksums, and replays the latest version. It exercises scoped reads and writes using the actual runtime login, tests concurrent booking and closure constraints, then removes its generated test schemas. It saves the effective Maven model and a seeded resource-search EXPLAIN ANALYZE plan under `.local/evidence/`.
+The verification profile rehearses migration from an empty schema, upgrades a populated V2 schema, validates checksums, and replays the latest version. It exercises tenant policies and concurrent booking constraints with the runtime login, then removes its temporary schemas. It saves before-and-after unread-notification plans and a seeded resource-search plan under `.local/evidence/`. [Database verification and query plans](docs/DATABASE_VERIFICATION.md)
 
 ```powershell
 docker compose --profile verify run --build --rm verify
@@ -67,19 +67,19 @@ The revocation test uses local Docker access to create and clean up a temporary 
 
 1. Sign in as `local-probe` and choose **Alder Institute**. Browse the resource catalog, open the calendar, or create a request using the published **Campus request** workflow.
 2. In a separate browser profile, sign in as `local-admin`, choose Alder, and open **Approval inbox**. The request enters review immediately. A resource slot becomes confirmed only after final approval successfully allocates it in PostgreSQL.
-3. Open **Maintenance** to report a problem. An administrator can triage the report, set an SLA deadline, temporarily close a linked resource, and assign a technician. Use **Workflow designer** to save and publish ordered review stages. Requests retain the version they started with.
+3. Open **More** to find **Maintenance** and **Workflow designer**. An administrator can triage reports, assign technicians, and publish ordered review stages. Requests retain the version they started with.
 
 The workspace test provisions an isolated institution and checks publication, approvals, competing requests, calendar status, maintenance reporting, notifications, and responsive navigation. The local fixture accounts and sample records are fictional.
 
 ### Review the administration screens
 
-Sign in as `local-admin` with the generated `CAMPUSOS_ADMIN_PASSWORD` from the local `.env`. Run `./infrastructure/admin-code.ps1` at the repository root for the development account's one-time code. Select Alder and open **Administration** to manage campuses, departments, clubs, laboratories, memberships and scoped grants. Select Birch to review the same user's limited authority over Birch Central.
+Sign in as `local-admin` with the generated `CAMPUSOS_ADMIN_PASSWORD` from the local `.env`. Run `./infrastructure/admin-code.ps1` at the repository root for the development account's one-time code. Select Alder and open **More → Administration** to manage campuses, departments, clubs, laboratories, memberships and scoped grants. Select Birch to review the same user's limited authority over Birch Central.
 
 Add a membership using the user's exact Keycloak subject. The invited status records a pending membership. A home campus determines which campus administrators can see the member. Institution administrators manage membership status and expiry. Campus administrators can assign operational roles within their delegated campus and time limit. Institution administrators can also assign campus administrator, head of department and auditor roles. Platform and institution administrator appointments are provisioned separately.
 
 ### Review a workflow
 
-Select an institution and open **Graph workflows**, then expand **Workflow editor** as an authorized administrator. Create a draft, edit the graph JSON and publish a version. START, REVIEW and ACTION each have one successor. A CONDITION compares the submitted purpose with a string using EQ or NEQ and has MATCH and ELSE edges. END closes the path. For an institution-wide draft the initial review uses a faculty grant at institution scope.
+Select an institution, open **My requests**, and choose **Graph workflows**. Expand **Workflow editor** as an authorized administrator. Create a draft, edit the graph JSON and publish a version. START, REVIEW and ACTION each have one successor. A CONDITION compares the submitted purpose with a string using EQ or NEQ and has MATCH and ELSE edges. END closes the path. For an institution-wide draft the initial review uses a faculty grant at institution scope.
 
 Use **Submit a request** to start the current publication. The assigned reviewer acts from **Review inbox**. **My requests** shows the publication number, decisions and clarification history. Open that request to resubmit a returned revision.
 
@@ -93,7 +93,7 @@ npm --prefix frontend run test:smoke -- workflow.spec.ts
 
 ### Review a reservation
 
-In **Reservation policies**, an administrator can add a campus resource and select a published graph workflow. A scoped manager can revise its daily opening hours, maximum duration, minimum notice and advance booking horizon. Select a resource to view its availability or submit a booking. Enter times with an explicit offset, for example `2027-01-12T10:00+05:30`. Calendar intervals use the displayed campus time zone.
+Open **More → Resources**, then choose **Reservation policies** to add a campus resource and select a published graph workflow. A scoped manager can revise its daily opening hours, maximum duration, minimum notice and advance booking horizon. Select a resource to view its availability or submit a booking. Enter times with an explicit offset, for example `2027-01-12T10:00+05:30`. Calendar intervals use the displayed campus time zone.
 
 Complete the reviews in **Review inbox**. Use **Reservations** to check the result or cancel an eligible booking. A manager can record an outage, see affected bookings, check equipment out during its slot, record damage and check it back in. The availability calendar masks requester and booking details.
 

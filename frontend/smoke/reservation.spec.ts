@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { signIn,sql } from './localIdentity'
+import { openWorkspaceTools, signIn,sql } from './localIdentity'
 
 test.skip(process.env.CAMPUSOS_TEST_BOOKING!=='1','Requires local Keycloak and PostgreSQL fixtures')
 test.setTimeout(240_000)
@@ -33,6 +33,8 @@ test('100 competing approvals, replay, cancellation, outages and custody',async(
     const rules={workflowId:def,opensAtHour:0,closesAtHour:24,maxMinutes:180,noticeMinutes:0,horizonDays:30}
     // Reload after publishing so the resource editor sees the new definition.
     await page.reload()
+    await openWorkspaceTools(page)
+    await page.getByRole('link',{name:'Resources',exact:true}).click()
     await page.getByRole('link',{name:'Reservation policies'}).click()
     await page.getByText('Add resource',{exact:true}).click()
     await page.getByLabel('Resource name',{exact:true}).fill('Projector')

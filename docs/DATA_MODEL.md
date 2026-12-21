@@ -1,14 +1,14 @@
-# Logical schema and entity relationships
+# PostgreSQL schema and entity relationships
 
-Read the four views as one logical ER diagram. Repeated entities connect views. Each tenant_id references institutions.id. Every scoped table has a UUID primary key and UNIQUE (tenant_id, id). Every reference between scoped tables includes tenant_id on both sides. Columns shown are the fields needed to understand keys and behavior. The [versioned Flyway migrations](../backend/src/main/resources/db/migration) contain the physical schema and added enforcement columns.
+Read the four Mermaid views as a single ER diagram. They cover all 39 application tables, including the 30 core tables. Repeated entities connect the views. Each table has a UUID primary key. Every tenant-scoped table also has a required `tenant_id` foreign key to `institutions.id` and a unique `(tenant_id, id)` key. Most direct lines to `institutions` are omitted for readability. Foreign keys between tenant-owned tables include the tenant on both sides. See the constraint register after the diagrams for the full composite tuples. [Flyway migrations](../backend/src/main/resources/db/migration)
 
-## Phase 3 implementation
+## Migration history and design
 
-V1 creates the institution hierarchy, identity tables and 11 role definitions. V2 binds workflow executions to an immutable publication and request revision. V3 connects bookings, policies, resources and maintenance. V4 adds evidence, reports, audit, notifications, outbox and job records. V5 grants the runtime login access and installs tenant policies after all constraints exist. Flyway tracks these versions separately from the 39 domain tables.
+V1 creates the institution hierarchy, identity tables, and 11 role definitions. V2 creates workflow definitions, publications, and request execution. V3 adds resources, reservations, and maintenance. V4 adds documents, reporting, notifications, and asynchronous work. V5 installs runtime grants and forced row-level security. V6 and V7 add identity and organization operations. V8 adds atomic reservation allocation, V9 adds ticket history and outage restoration, and V10 adds workspace preferences.
 
-The 32 tables containing tenant_id use forced RLS with USING and WITH CHECK. Institution rows also use forced RLS keyed on id. The runtime login can read global role/permission definitions. Global identities, platform operations and Flyway history have separate privileges. A trusted caller binds an authorized institution **inside each transaction** using parameterized `select set_config('campusos.tenant_id', ?, true)`. Commit or rollback clears that transaction's context before a pooled connection is reused. Tenant selection by the future authentication layer must validate membership first. Anyone holding the runtime database credential is a trusted application process and can set this context. [PostgreSQL row security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)
+V11 requires a ticket-linked outage to reference the same resource as its ticket. The new composite foreign key replaces the earlier ticket-only reference and validates existing rows. Standalone resource outages keep a null ticket ID. V12 adds a partial index for unread notifications.
 
-The database restricts runtime writes to published graphs, revisions, decisions, policy revisions and audit history to inserts. A reservation references a policy for the same resource. Its allocation must match its resource and requested interval. A pending reservation has no allocation. The partial GiST exclusion arbitrates active overlaps. Deactivating an allocation frees the interval while retaining its history. Both allocation and closure triggers write the same resource's availability_revision in the transaction. A new allocation waits for a concurrent outage and rechecks closures. A closure can take effect across existing bookings so staff can handle the impact. Use the named exclusion constraint or closure error when mapping conflicts in the later reservation API. [PostgreSQL range constraints](https://www.postgresql.org/docs/18/rangetypes.html)
+Keep applied migrations intact and add a numbered Flyway script for each schema change. The migration job validates checksums before the API starts.
 
 ## Institution and access
 
@@ -16,7 +16,7 @@ The database restricts runtime writes to published graphs, revisions, decisions,
 erDiagram
     institutions {
         uuid id PK
-        text slug
+        text slug UK
         text name
         text status
     }
@@ -55,17 +55,20 @@ erDiagram
         uuid id PK
         uuid tenant_id FK
         uuid user_id FK
+        uuid home_campus_id FK
         text status
         text display_name
+        timestamptz valid_until
+        text workspace_theme
     }
     roles {
         uuid id PK
-        text code
+        text code UK
         text label
     }
     permissions {
         uuid id PK
-        text code
+        text code UK
     }
     role_permissions {
         uuid id PK
@@ -77,17 +80,20 @@ erDiagram
         uuid tenant_id FK
         uuid membership_id FK
         uuid role_id FK
+        text role_code FK
         uuid campus_id FK
         uuid department_id FK
         uuid club_id FK
         uuid laboratory_id FK
         timestamptz valid_from
         timestamptz valid_until
+        timestamptz revoked_at
     }
     platform_grants {
         uuid id PK
         uuid user_id FK
         uuid role_id FK
+        text role_code FK
         timestamptz valid_until
     }
     platform_audit_events {
@@ -107,6 +113,7 @@ erDiagram
     departments ||--o{ laboratories : oversees
     institutions ||--o{ memberships : admits
     users ||--o{ memberships : joins
+    campuses o|--o{ memberships : home_campus
     memberships ||--o{ role_grants : receives
     roles ||--o{ role_grants : assigns
     campuses o|--o{ role_grants : scopes
@@ -199,7 +206,7 @@ erDiagram
     workflow_versions ||--o{ requests : governs
     memberships ||--o{ requests : submits
     clubs o|--o{ requests : sponsors
-    requests ||--|{ request_revisions : snapshots
+    requests ||--o{ request_revisions : snapshots
     requests ||--o| workflow_instances : runs
     workflow_instances ||--o{ node_executions : executes
     requests ||--o{ node_executions : constrains
@@ -226,6 +233,7 @@ erDiagram
         bigint capacity
         text status
         bigint version
+        bigint availability_revision
     }
     resource_policies {
         uuid id PK
@@ -241,7 +249,7 @@ erDiagram
         uuid request_id FK
         uuid resource_id FK
         uuid policy_id FK
-        tstzrange requested_slot
+        booking_interval requested_slot
         text state
         bigint version
     }
@@ -250,7 +258,7 @@ erDiagram
         uuid tenant_id FK
         uuid reservation_id FK
         uuid resource_id FK
-        tstzrange slot
+        booking_interval slot FK
         boolean active
     }
     resource_closures {
@@ -260,6 +268,7 @@ erDiagram
         uuid ticket_id FK
         tstzrange slot
         text reason
+        timestamptz restored_at
     }
     custody_events {
         uuid id PK
@@ -282,7 +291,9 @@ erDiagram
         text severity
         uuid assignee_id FK
         timestamptz due_at
-        text state
+        ticket_state state
+        text resolution_notes
+        timestamptz escalated_at
         bigint version
     }
     ticket_events {
@@ -290,10 +301,11 @@ erDiagram
         uuid tenant_id FK
         uuid ticket_id FK
         uuid actor_id FK
-        text from_state
-        text to_state
+        ticket_state from_state
+        ticket_state to_state
         text notes
         timestamptz occurred_at
+        bigint seq
     }
     campuses ||--o{ resources : locates
     departments o|--o{ resources : owns
@@ -302,18 +314,18 @@ erDiagram
     resources ||--o{ resource_policies : governs
     resource_policies ||--o{ reservations : applies
     requests ||--o| reservations : proposes
-    resources ||--o{ reservations : requested
+    resources ||..o{ reservations : via_policy
     reservations ||--o{ allocations : obtains
-    resources ||--o{ allocations : excludes
+    resources ||..o{ allocations : via_reservation
     resources ||--o{ resource_closures : blocks
-    maintenance_tickets o|--o{ resource_closures : causes
+    maintenance_tickets o|--o{ resource_closures : links_same_resource
     reservations ||--o{ custody_events : tracks
     memberships ||--o{ custody_events : records
     memberships ||--o{ maintenance_tickets : reports
     memberships o|--o{ maintenance_tickets : assigned
     campuses ||--o{ maintenance_tickets : locates
     resources o|--o{ maintenance_tickets : affects
-    maintenance_tickets ||--|{ ticket_events : records
+    maintenance_tickets ||--o{ ticket_events : records
     memberships ||--o{ ticket_events : updates
 ```
 
@@ -341,6 +353,8 @@ erDiagram
         uuid tenant_id FK
         uuid document_id FK
         bigint expected_bytes
+        text expected_digest
+        text expected_type
         timestamptz expires_at
         text state
     }
@@ -367,6 +381,7 @@ erDiagram
         uuid id PK
         uuid tenant_id FK
         uuid actor_id FK
+        text service_identity
         text action
         text target_kind
         uuid target_id
@@ -423,7 +438,7 @@ erDiagram
         text operation
         text client_key
         text fingerprint
-        bigint http_status
+        integer http_status
         jsonb result
         timestamptz expires_at
     }
@@ -434,37 +449,57 @@ erDiagram
     documents ||--o{ upload_intents : authorizes
     memberships ||--o{ notifications : receives
     notifications ||--o{ deliveries : schedules
-    outbox_events ||..o{ notifications : originates
-    outbox_events ||..o{ processed_events : deduplicates
+    outbox_events o|..o{ notifications : logical_event_id
+    outbox_events o|..o{ processed_events : logical_event_id
     memberships o|--o{ audit_events : acts
     memberships ||--o{ idempotency_records : commands
     memberships ||--o{ report_runs : requests
     scheduled_jobs ||--o| report_runs : executes
 ```
 
-## Integrity and ownership rules for migrations
+## Constraint register
 
-- Institution slug, (issuer, subject), role code and permission code are unique globally. The role-to-permission mapping is unique per pair. Scope-free platform grants accept only the platform role and are checked on control-plane endpoints. Platform provisioning needs its own restricted append-only control-plane audit stream, outside institution content. Tenant grant rows exclude platform roles.
-- Membership is unique per (tenant_id, user_id). Each grant names at most one non-null campus, department, club or lab. An all-null scope means institution-wide. Bound validity and deduplicate equal grants. Club-organizer authority requires a club-scoped grant. For departments with a campus parent, use a composite FK including campus on resource assignments to prevent contradictions. Similarly constrain lab/department and ticket campus/resource pairs.
-- A resource belongs to a campus and can identify an owning department or lab. Model a bookable lab room as a resource within that lab. Require positive capacity. Resource policy revisions are immutable, unique per resource and revision, and include opening hours, lead-time limits and approval rules. Validate these typed structures at publish. A reservation's policy and allocation's resource must match its resource using composite keys.
-- Lock definition on publication. Unique (tenant_id, definition_id, number). Published graph rows reject UPDATE and DELETE for runtime roles. Resolve current publication by greatest published number under definition lock. Requests pin that version. Unique request revision number per request. Keep snapshots and decisions append-only. Bind execution revision and instance to the same request via shared request_id and composite references. One instance per submitted request, one execution per instance/node/revision/attempt, one decision per task and unique (execution_id, assignee_id). Mutable aggregates use numeric expected versions.
-- In the exclusive core each request has at most one reservation. Check finite nonempty [start,end) ranges with lower < upper. Retain cancelled allocations as inactive. Add a partial unique index for one active allocation per reservation. Use btree_gist with **EXCLUDE USING gist (tenant_id WITH =, resource_id WITH =, slot WITH &&) WHERE (active)**. Each reservation transition, resource policy edit, outage and availability-changing command takes the resource lock before checking blockers. GiST exclusion protects booking against booking. Closure/booking races also require the shared lock protocol. [PostgreSQL range constraints](https://www.postgresql.org/docs/current/rangetypes.html)
-- Ticket must have a resource or a nonblank location. Resolution requires notes. Require a current eligible assignee at assignment and validate transitions in the owner module. Ticket history records each change. Store a closure interval with optional unbounded upper end for an ongoing outage. Safely end the interval on restoration.
-- Each document links to exactly one request, ticket or report and has a unique tenant/object key. Persist upload intent expiry and expected digest/size/type. Restrict state transitions and pin scanned object version. Report jobs can generate service-owned artifacts on behalf of the requesting member.
-- Unique (tenant_id, consumer, event_id), (tenant_id, recipient_id, event_id), (tenant_id, notification_id, channel), (tenant_id, dedup_key) for jobs and (tenant_id, actor_id, operation, client_key) for replay. Event IDs in consumer tables are logical references so an outbox retention purge cannot erase delivery history. Inbox sequence is an ordered recipient cursor allocated under a recipient lock through commit. Audit target IDs and trace IDs are historical identifiers. System actions carry a service identity and nullable member actor.
-- Apply NOT NULL to required fields, enum/check constraints to states, channels and decisions, nonnegative checks to counts and positive lengths to intervals. Restrict cascades across owners. Suspend or archive institutions, members and resources referenced by history. Retention jobs purge eligible artifacts and dedup records after the documented replay horizon.
+The ER attributes mark primary and foreign keys. `UK` marks a single-column unique key. Composite keys retain their column order in the following register.
 
-## Isolation and query plan
+| Relationship | Composite foreign key and referenced key |
+|---|---|
+| Grant to role | Both grant tables use `(role_id, role_code) → roles(id, code)`. The platform code is generated and tenant grants reject that code. |
+| Resource to department and laboratory | `(tenant_id, campus_id, department_id) → departments(tenant_id, campus_id, id)` and `(tenant_id, department_id, laboratory_id) → laboratories(tenant_id, department_id, id)`. A lab assignment requires a department. |
+| Node execution to request and revision | `(tenant_id, request_id, instance_id) → workflow_instances(tenant_id, request_id, id)` and `(tenant_id, request_id, revision_id) → request_revisions(tenant_id, request_id, id)`. Both references must belong to the same request. |
+| Reservation to policy | `(tenant_id, resource_id, policy_id) → resource_policies(tenant_id, resource_id, id)`. The selected policy is a revision of the booked resource. |
+| Allocation to reservation | `(tenant_id, resource_id, reservation_id, slot) → reservations(tenant_id, resource_id, id, requested_slot)`. The allocation must use the reservation’s resource and exact interval. |
+| Ticket to resource | `(tenant_id, campus_id, resource_id) → resources(tenant_id, campus_id, id)`. A linked resource must belong to the ticket’s campus. |
+| Outage to ticket | `(tenant_id, resource_id, ticket_id) → maintenance_tickets(tenant_id, resource_id, id)`. A ticket-linked outage must use the ticket’s resource. A standalone outage can omit the ticket. |
 
-The runtime role is a non-owner with no BYPASSRLS. A separate migration role applies Flyway changes. Use both USING and WITH CHECK predicates on tenant tables comparing tenant_id to a validated transaction-local setting. Missing or blank settings fail closed. Use a narrow self-membership discovery operation keyed by authenticated user for bootstrap. Global identity, role catalog and platform metadata have explicit privileges. Treat reporting projections, jobs, uploads and audit reads as tenant data. RLS is a second boundary below service authorization. [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
+| Area | Additional unique keys and checks |
+|---|---|
+| Institutions and identity | Unique institution slug, user `(issuer, subject)`, role code, and permission code. Role-to-permission mappings are unique per pair. Campus names are unique within a tenant. Department and club names are unique within a campus, and lab names within a department. Membership is unique per `(tenant_id, user_id)`. |
+| Grants | Grants accept at most one campus, department, club, or lab scope. All four null values represent institution scope. Club-organizer grants require a club. The validity end must be after the start. A `NULLS NOT DISTINCT` key rejects duplicate grants for the same membership, role, scope, and validity window. |
+| Workflows | Publications are unique on `(tenant_id, definition_id, number)` and revisions on `(tenant_id, request_id, number)`. There is at most one instance per request, one execution per instance, node, revision, and attempt, one task per execution and assignee, and one decision per task. State and decision values are constrained. Published graphs, request revisions, and decisions are insert-only for the runtime role. |
+| Resources and bookings | Resource capacity is positive. Policy revisions are unique per resource and are insert-only for runtime. Each request has at most one reservation. A partial unique index limits each reservation to one active allocation. The partial GiST exclusion constraint prevents overlapping active allocations for the same tenant and resource. Booking intervals are finite, nonempty `[start, end)` ranges. |
+| Maintenance | A ticket requires a resource or nonblank location. Assigned work requires an assignee, and resolved or closed tickets require resolution notes. An outage can have an unbounded upper end. `restored_at` records restoration and excludes restored outages from the allocation check. The calendar trigger serializes allocation and outage writes through the resource row. |
+| Documents and reports | A document belongs to exactly one request, ticket, or report. Object keys are tenant-prefixed and unique within the institution. Ready documents require version, digest, byte count, and MIME type. Upload intents require positive expected bytes. A job can produce at most one report run. |
+| Notifications and processing | Notification sequence and event ID are separately unique per tenant and recipient. Deliveries are unique per tenant, notification, and channel. Processed events are unique per tenant, consumer, and event ID. Jobs have tenant-scoped deduplication keys. Event IDs in consumer tables are logical references that survive outbox retention. |
+| Audit and replay | Audit rows require one member actor or service identity. Audit target IDs are historical references, and audit rows are insert-only for runtime. Idempotency keys are unique per tenant, actor, operation, and client key. Stored HTTP status values must be between 100 and 599. |
 
-| Query | Proposed index | Verification on representative data |
-|---|---|---|
-| Reviewer inbox | (tenant_id, assignee_id, state, due_at, id) | Inspect bounded ordered page and tiebreaker |
-| Resource search | (tenant_id, campus_id, type, id), optional pg_trgm on name | Measure with selective and broad filters before adding text indexes |
-| Reservation calendar | GiST on active allocations, GiST on closure tenant/resource/slot | Analyze overlap scans and actual candidate rows |
-| Ticket board and audit timeline | (tenant_id, state, due_at, id) and (tenant_id, occurred_at DESC, id) respectively | Confirm tenant prefix, stable pages and scan sizes |
-| Ready work | Partial index on (tenant_id, next_at, id) for pending outbox and equivalent run_at for jobs | Compare polling cost under backlog and after draining |
-| Inbox and dedup | Recipient/sequence and unique dedup keys | Verify cursor resumption and cheap duplicate detection |
+## Tenant isolation and write concurrency
 
-Run EXPLAIN (ANALYZE, BUFFERS) on seeded staging reads with the real non-owner role and tenant context. Compare plans, rows estimated/returned, heap reads, sorts and execution time before/after each index. Record actual output with seed and settings in the benchmark report. Indexes cost storage and writes. Partition audit/outbox histories only when measured maintenance or retention work warrants it.
+The 32 tenant-scoped tables use forced row-level security with `USING` and `WITH CHECK`. The institution table has a separate forced policy keyed by its ID. After checking active membership, the API sets `campusos.tenant_id` transaction-locally on the database connection. Unbound connections fail closed, and commit or rollback clears the binding before pool reuse. The runtime role is a non-owner without `BYPASSRLS`. A separate Flyway role owns the schema. Narrow identity functions handle account discovery and exact subject linking without giving the runtime role direct access to the global user table. Application authorization enforces member, role, and campus scope within the selected institution. [PostgreSQL row security](https://www.postgresql.org/docs/18/ddl-rowsecurity.html)
+
+The mutable workflow definitions, requests, workflow instances, approval tasks, resources, reservations, and maintenance tickets carry nonnegative `bigint version` values starting at zero. Commands that accept an expected version compare it under a row lock or in the update predicate, then increment on success. Stale commands return a conflict. Publication and policy revision numbers identify immutable snapshots. Claim fences on jobs and outbox events serve a separate purpose.
+
+Final approval uses the PostgreSQL allocation function to check the resource and attempt the insert in one transaction. The exclusion constraint handles booking races, and the trigger checks active outages while holding the resource row lock. Deactivating an allocation frees the slot and retains history. [PostgreSQL range constraints](https://www.postgresql.org/docs/18/rangetypes.html)
+
+## Index choices
+
+| Read path | Index and reason |
+|---|---|
+| Reviewer inbox | `approval_inbox (tenant_id, assignee_id, state, due_at, id)` gives tenant, reviewer, and state filters a common prefix, followed by deadline and a stable tiebreaker. |
+| Resource catalog by campus and type | `resource_search (tenant_id, campus_id, type, id)` supports the filtered read and ordered ID lookup. Substring name search uses a different predicate. |
+| Resource calendar | Active allocations use the GiST exclusion index on tenant, resource, and slot. `closure_calendar` uses GiST on the same fields for outage overlap lookups. `reservation_calendar` covers tenant, resource, and state lookups. |
+| Maintenance board | `ticket_board (tenant_id, state, due_at, id)` supports queue reads. `ticket_assignee` adds the assignee scope. `ticket_history (tenant_id, ticket_id, seq)` supports ordered history for one ticket. |
+| Audit history | `audit_timeline (tenant_id, occurred_at DESC, id)` gives bounded timeline queries a tenant and recent-time index. |
+| Ready jobs and outbox | `jobs_ready` and `outbox_ready` are partial indexes on pending rows, ordered by tenant, eligible time, and ID. |
+| Notification center | The unique recipient-and-sequence key supports recent pages. `notifications_unread_by_recipient (tenant_id, recipient_id) WHERE read_at IS NULL` keeps the unread count and mark-all predicate focused on unread rows. |
+
+Equality filters on the leading B-tree columns limit the range PostgreSQL needs to scan. Partial indexes have fewer entries when the qualifying rows are sparse, and queries must imply the index predicate. See the [measured unread query comparison](DATABASE_VERIFICATION.md) for the actual plan change and reproduction command. [PostgreSQL multicolumn indexes](https://www.postgresql.org/docs/18/indexes-multicolumn.html) · [PostgreSQL partial indexes](https://www.postgresql.org/docs/18/indexes-partial.html)

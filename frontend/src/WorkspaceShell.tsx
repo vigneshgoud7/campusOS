@@ -8,21 +8,19 @@ import { AnalyticsPage, Audit, Notifications, Settings, Workflows } from './Mana
 import { Overview } from './Overview'
 import { Approvals, Calendar, Content, Requests, type Navigate } from './Planning'
 import { useRemote, useWorkspaceApi, words, type Campus, type Inbox, type Profile, type SearchHit, type Theme, type View, type WorkspaceApi } from './operations'
-import { Brand, Dialog, Empty, ErrorState, Icon, initials, Loading, PageTitle, type IconName } from './ui'
+import { Brand, Dialog, Empty, Icon, initials, Loading, PageTitle, type IconName } from './ui'
 
-const sections:{label:string;views:View[]}[]=[
-  {label:'Workspace',views:['overview','calendar','requests','approvals']},
-  {label:'Operations',views:['resources','maintenance','workflows']},
-  {label:'Workflow and policies',views:['graph-workflows','resource-policies','maintenance-outages']},
-  {label:'Insights',views:['analytics','audit','administration']},
-  {label:'Account',views:['notifications','settings']},
-]
+const mainViews:View[]=['overview','requests','approvals','calendar']
+const moreViews:View[]=['resources','maintenance','workflows','analytics','audit','administration']
 const labels:Record<View,string>={overview:'Overview',calendar:'Resource calendar',requests:'My requests',approvals:'Approval inbox',
   resources:'Resources',maintenance:'Maintenance',analytics:'Analytics',audit:'Audit history',workflows:'Workflow designer',
   notifications:'Notifications',settings:'Profile & settings',administration:'Administration',
   'graph-workflows':'Graph workflows','resource-policies':'Reservation policies','maintenance-outages':'Maintenance and outages'}
 const featureIcons:Partial<Record<View, IconName>> = {
   'graph-workflows':'workflows', 'resource-policies':'resources', 'maintenance-outages':'maintenance',
+}
+const featureParents:Partial<Record<View,View>> = {
+  'graph-workflows':'requests', 'resource-policies':'resources', 'maintenance-outages':'maintenance',
 }
 
 function viewIcon(view:View):IconName {
@@ -40,16 +38,18 @@ const initialTheme=():Theme=>{
 
 export function useTheme() {
   const [theme,setTheme]=useState<Theme>(initialTheme)
+  const [systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(()=>{
     const media=matchMedia('(prefers-color-scheme: dark)')
-    function apply() {
-      document.documentElement.dataset.theme=theme==='SYSTEM'?(media.matches?'dark':'light'):theme.toLowerCase()
-      localStorage.setItem('campusos-theme',theme)
-    }
-    apply()
-    media.addEventListener('change',apply)
-    return()=>media.removeEventListener('change',apply)
-  },[theme])
+    const change=(event:MediaQueryListEvent)=>setSystemDark(event.matches)
+    media.addEventListener('change',change)
+    return()=>media.removeEventListener('change',change)
+  },[])
+  const dark=theme==='DARK'||(theme==='SYSTEM'&&systemDark)
+  useEffect(()=>{
+    document.documentElement.dataset.theme=dark?'dark':'light'
+    localStorage.setItem('campusos-theme',theme)
+  },[dark,theme])
   return {theme,setTheme}
 }
 
@@ -66,11 +66,12 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
   const [collapsed,setCollapsed]=useState(()=>localStorage.getItem('campusos-sidebar')==='collapsed')
   const [mobile,setMobile]=useState(false)
   const [search,setSearch]=useState(false)
-  const [warning,setWarning]=useState('')
+  const [moreOpen,setMoreOpen]=useState(false)
   const notifications=useRemote<Inbox>(api,'/notifications',20000)
   const profile=initialProfile
   const view=profile.views.includes(current.view)?current.view:'overview'
   const id=view===current.view?current.id:undefined
+  const activeNav=featureParents[view]??view
   const navigate:Navigate=(page,record)=>{
     location.hash='/'+page+(record?'/'+record:'')
     setMobile(false)
@@ -107,9 +108,11 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
   useEffect(()=>{
     localStorage.setItem('campusos-sidebar',collapsed?'collapsed':'expanded')
   },[collapsed])
+  useEffect(()=>{
+    setMoreOpen(moreViews.includes(activeNav))
+  },[activeNav])
 
   async function updateTheme(mode:Theme) {
-    setWarning('')
     const saved=await api<Profile>('/profile',{method:'PUT',body:{theme:mode}})
     setTheme(saved.theme)
     refreshProfile()
@@ -125,42 +128,51 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
     case 'analytics': content=<AnalyticsPage api={api}/>; break
     case 'audit': content=<Audit api={api}/>; break
     case 'workflows': content=<Workflows api={api} navigate={navigate} id={id}/>; break
-    case 'graph-workflows': content=<div className="panel domain-workspace"><WorkflowWorkspace tenant={tenant} csrf={csrf}/></div>; break
-    case 'resource-policies': content=<div className="panel domain-workspace"><ResourceWorkspace tenant={tenant} csrf={csrf}/></div>; break
-    case 'maintenance-outages': content=<div className="panel domain-workspace"><MaintenanceWorkspace tenant={tenant} csrf={csrf} campuses={campuses}/></div>; break
+    case 'graph-workflows': content=<DomainPage parent="requests"><WorkflowWorkspace tenant={tenant} csrf={csrf}/></DomainPage>; break
+    case 'resource-policies': content=<DomainPage parent="resources"><ResourceWorkspace tenant={tenant} csrf={csrf}/></DomainPage>; break
+    case 'maintenance-outages': content=<DomainPage parent="maintenance"><MaintenanceWorkspace tenant={tenant} csrf={csrf} campuses={campuses}/></DomainPage>; break
     case 'notifications': content=<Notifications api={api} onRead={notifications.reload}/>; break
     case 'settings': content=<Settings profile={profile} theme={theme} setTheme={updateTheme} institution={institution} signOut={<SignOut csrf={csrf}/>}/>; break
     case 'administration': content=<><PageTitle title="Administration" description="Manage organization units, memberships, and scoped role grants."/><section className="panel admin-panel"><Administration tenant={tenant} csrf={csrf} initiallyOpen/></section></>; break
-    default:content=<Overview api={api} profile={profile} institution={institution} campuses={campuses} navigate={navigate}/>
+    default:content=<Overview api={api} profile={profile} campuses={campuses} navigate={navigate}/>
   }
   const unread=notifications.data?.unread??0
-  const isDark=theme==='DARK'||(theme==='SYSTEM'&&matchMedia('(prefers-color-scheme: dark)').matches)
+  const availableTools=moreViews.filter(page=>profile.views.includes(page))
+  const navLink=(page:View)=><a className="nav-link" key={page} title={labels[page]} aria-label={labels[page]}
+    aria-current={page===activeNav?'page':undefined} href={'#/'+page} onClick={()=>setMobile(false)}>
+    <Icon name={viewIcon(page)} size={18}/><span>{labels[page]}</span>
+  </a>
+
   return <div className={'app-shell'+(collapsed?' collapsed':'')+(mobile?' nav-open':'')}>
     <a className="skip-link" href="#workspace-main" onClick={event=>{event.preventDefault();document.querySelector<HTMLElement>('#workspace-main')?.focus()}}>Skip to content</a>
     {mobile && <button className="nav-scrim" aria-label="Close navigation" onClick={()=>setMobile(false)}/>}
     <aside className="sidebar" id="workspace-navigation">
       <div className="sidebar-top"><a href="#/overview" aria-label="CampusOS overview"><Brand/></a><button className="icon-button sidebar-close" onClick={()=>setMobile(false)} aria-label="Close navigation"><Icon name="close"/></button></div>
       <div className="tenant-box"><span className="tenant-icon"><Icon name="campus" size={20}/></span><div>{switcher}</div><Icon name="chevronDown" size={15}/></div>
-      <nav className="sidebar-nav" aria-label="Workspace navigation">{sections.map(group=>{
-        const pages=group.views.filter(page=>profile.views.includes(page))
-        return pages.length>0 && <div className="nav-section" key={group.label}><p>{group.label}</p>{pages.map(page=>
-          <a key={page} title={labels[page]} aria-label={labels[page]} aria-current={page===view?'page':undefined} href={'#/'+page} onClick={()=>setMobile(false)}>
-            <Icon name={viewIcon(page)} size={18}/><span>{labels[page]}</span>{page==='notifications'&&unread>0&&<b>{unread}</b>}
-          </a>)}</div>
-      })}</nav>
-      <div className="sidebar-bottom"><a href="#/settings" className="sidebar-profile" aria-label="Profile settings" onClick={()=>setMobile(false)}><span className="avatar">{initials(profile.displayName)}</span><span><strong>{profile.displayName}</strong><small>{profile.roles.length?words(profile.roles[0]):'Member'}</small></span></a><SignOut csrf={csrf} iconOnly/></div>
+      <nav className="sidebar-nav" aria-label="Workspace navigation">
+        {mainViews.filter(page=>profile.views.includes(page)).map(navLink)}
+        {!!availableTools.length && <div className="nav-additional">
+          <button type="button" className="nav-link nav-more" title="More" aria-label="More"
+            aria-expanded={moreOpen} aria-controls="workspace-tools" onClick={()=>setMoreOpen(open=>!open)}>
+            <Icon name="more" size={18}/><span>More</span><span className="nav-chevron"><Icon name={moreOpen?'chevronUp':'chevronDown'} size={14}/></span>
+          </button>
+          <div id="workspace-tools" hidden={!moreOpen}>{availableTools.map(navLink)}</div>
+        </div>}
+      </nav>
+      <div className="sidebar-bottom"><SignOut csrf={csrf}/></div>
     </aside>
-    <div className="workspace-body" inert={mobile}>
+    <div className={'workspace-body'+(view==='overview'?' overview-body':'')} inert={mobile}>
       <header className="topbar">
         <div className="topbar-start"><button className="icon-button mobile-menu" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobile} onClick={()=>setMobile(open=>!open)}><Icon name="menu"/></button>
-          <button className="icon-button desktop-menu" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} aria-controls="workspace-navigation" aria-expanded={!collapsed} onClick={()=>setCollapsed(open=>!open)}><Icon name="collapse"/></button><span className="topbar-separator"/><span className="breadcrumb">{labels[view]}</span></div>
-        <div className="topbar-end"><button className="global-trigger" onClick={()=>setSearch(true)} aria-label="Search workspace"><Icon name="search" size={18}/><span>Search workspace</span><kbd>Ctrl K</kbd></button>
-          <button className="icon-button" aria-label={isDark?'Use light theme':'Use dark theme'} onClick={()=>void updateTheme(isDark?'LIGHT':'DARK').catch(error=>setWarning(error.message))}><Icon name={isDark?'sun':'moon'} size={19}/></button>
-          <button className="icon-button bell" aria-label={unread?'Notifications, '+unread+' unread':'Notifications'} onClick={()=>navigate('notifications')}><Icon name="notifications" size={20}/>{unread>0&&<i/>}</button>
-          <a href="#/settings" aria-label="Open profile" className="avatar top-avatar">{initials(profile.displayName)}</a></div>
+          <button className="icon-button desktop-menu" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} aria-controls="workspace-navigation" aria-expanded={!collapsed} onClick={()=>setCollapsed(open=>!open)}><Icon name="collapse"/></button>
+          <button className="global-trigger" onClick={()=>setSearch(true)} aria-label="Search workspace"><Icon name="search" size={17}/><span>Search workspace</span><kbd>Ctrl K</kbd></button>
+        </div>
+        <div className="topbar-end">
+          <a href="#/notifications" className="icon-button bell" aria-label="Notifications"
+            aria-description={unread>0?unread+' unread':undefined} title="Notifications"><Icon name="notifications" size={20}/>{unread>0&&<i/>}</a>
+          <a href="#/settings" aria-label="Profile & settings" title="Profile & settings" className="avatar top-avatar">{initials(profile.displayName)}</a></div>
       </header>
       <main id="workspace-main" className="content" tabIndex={-1}>
-        {warning && <ErrorState message={warning}/>}
         {content}
       </main>
     </div>
@@ -168,9 +180,16 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
   </div>
 }
 
-export function SignOut({csrf,iconOnly=false}:{csrf:string;iconOnly?:boolean}) {
+function DomainPage({parent,children}:{parent:View;children:ReactNode}) {
+  return <>
+    <a className="domain-back" href={'#/'+parent}><Icon name="chevronLeft" size={16}/>{labels[parent]}</a>
+    <div className="panel domain-workspace">{children}</div>
+  </>
+}
+
+export function SignOut({csrf}:{csrf:string}) {
   return <form method="post" action="/api/logout"><input type="hidden" name="_csrf" value={csrf}/>
-    <button className={iconOnly?'icon-button':'button secondary'} aria-label="Sign out" title="Sign out"><Icon name="logout" size={18}/>{!iconOnly&&'Sign out'}</button>
+    <button className="button secondary" aria-label="Sign out" title="Sign out"><Icon name="logout" size={17}/><span>Sign out</span></button>
   </form>
 }
 
@@ -186,7 +205,7 @@ function GlobalSearch({api,close,navigate}:{api:WorkspaceApi;close:()=>void;navi
     <label className="search-dialog-field"><Icon name="search"/><input autoFocus type="search" aria-label="Search authorized records" placeholder="Search requests, resources, and tickets…" value={query} maxLength={120} onChange={e=>setQuery(e.target.value)}/></label>
     {term.length<2 ? <p className="field-hint">Enter at least two characters.</p>: <Content remote={results}>{results.data?.length ?
       <div className="record-list">{results.data.map(hit=><button className="record-row" key={hit.kind+hit.id} onClick={()=>navigate(hit.kind,hit.id)}>
-        <span className="row-icon purple"><Icon name={viewIcon(hit.kind)} size={17}/></span><span><strong>{hit.title}</strong><small>{labels[hit.kind]} · {words(hit.context)}</small></span><Icon name="arrowUpRight" size={16}/>
+        <span className="row-icon accent"><Icon name={viewIcon(hit.kind)} size={17}/></span><span><strong>{hit.title}</strong><small>{labels[hit.kind]} · {words(hit.context)}</small></span><Icon name="arrowUpRight" size={16}/>
       </button>)}</div> : <Empty icon="search" title="No results" description="Try another name, title, or campus."/ >}</Content>}
   </Dialog>
 }

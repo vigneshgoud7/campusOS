@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomUUID } from 'node:crypto'
+import { openWorkspaceTools } from './localIdentity'
 
 test.skip(process.env.CAMPUSOS_TEST_WORKSPACE !== '1', 'Exercises an isolated organization in the local Compose demo')
 test.setTimeout(180_000)
@@ -65,6 +66,7 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
   const base='/api/v1/operations'
   try {
     const adminHeaders=await login(page,tenant,true)
+    await openWorkspaceTools(page)
     await page.getByRole('link',{name:'Resources',exact:true}).click()
     await page.getByRole('button',{name:'Add resource'}).click()
     await page.getByLabel('Resource name').fill('Concurrency Lab')
@@ -85,6 +87,9 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
     await expect(page.getByText('Published · v1')).toBeVisible()
 
     const studentHeaders=await login(student,tenant)
+    await expect(student.getByRole('region',{name:'Recent requests'})).toContainText('No requests yet.')
+    await openWorkspaceTools(student)
+    await expect(student.getByRole('link',{name:'Maintenance',exact:true})).toBeVisible()
     await expect(student.getByRole('link',{name:'Audit history'})).toHaveCount(0)
     await student.getByRole('button',{name:'Search workspace'}).click()
     await student.getByRole('searchbox',{name:'Search authorized records'}).fill('Concurrency')
@@ -110,8 +115,11 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
     expect(competing.status(),await competing.text()).toBe(201)
     expect((await competing.json()).state).toBe('IN_REVIEW')
 
-    await page.getByRole('link',{name:'Approval inbox'}).click()
-    await page.getByRole('button',{name:/First lab request/}).click()
+    await page.getByRole('link',{name:'Overview',exact:true}).click()
+    const reviewQueue=page.getByRole('region',{name:'Awaiting your review'})
+    await expect(reviewQueue.getByRole('link',{name:/Competing lab request/})).toBeVisible()
+    await expect(page.getByRole('region',{name:'Recent requests'})).toHaveCount(0)
+    await reviewQueue.getByRole('link',{name:/First lab request/}).click()
     await page.getByRole('button',{name:'Record decision'}).click()
     await expect(page.getByRole('status').getByText('Confirmed',{exact:true})).toBeVisible()
     await page.getByRole('button',{name:/Competing lab request/}).click()
@@ -127,6 +135,7 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
     expect(calendar.status(),await calendar.text()).toBe(200)
     expect(await calendar.json()).toMatchObject([{resourceName:'Concurrency Lab',state:'CONFIRMED'}])
 
+    await openWorkspaceTools(page)
     await page.getByRole('link',{name:'Analytics'}).click()
     await expect(page.getByRole('heading',{name:'Request volume'})).toBeVisible()
     await page.getByRole('link',{name:'Audit history'}).click()
@@ -166,7 +175,7 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
     expect((await page.request.get(base+'/profile',{headers:adminHeaders})).ok()).toBe(true)
   } finally {
     await other.close()
-    sql('begin;'+['notifications','audit_events','idempotency_records','ticket_events','resource_closures','allocations','maintenance_tickets',
+    sql('begin;'+['notifications','outbox_events','audit_events','idempotency_records','ticket_events','resource_closures','allocations','maintenance_tickets',
       'reservations','decisions','approval_tasks','node_executions','workflow_instances','request_revisions','requests','workflow_versions',
       'workflow_definitions','resource_policies','resources','role_grants','memberships','campuses']
       .map(table=>`delete from ${table} where tenant_id='${tenant}';`).join('\n')+

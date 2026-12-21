@@ -118,6 +118,7 @@ services:
     environment:
       CAMPUSOS_TEST_JDBC: jdbc:postgresql://db:5432/campusos
       CAMPUSOS_PLAN_FILE: /evidence/phase3-resource-plan.json
+      CAMPUSOS_UNREAD_PLAN_FILE: /evidence/notification-unread-plan.json
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       CAMPUSOS_MIGRATION_PASSWORD: ${CAMPUSOS_MIGRATION_PASSWORD}
       CAMPUSOS_APP_PASSWORD: ${CAMPUSOS_APP_PASSWORD}

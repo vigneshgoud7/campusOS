@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
-import { signIn, sql } from './localIdentity'
+import { openWorkspaceTools, signIn, sql } from './localIdentity'
 
 test.skip(process.env.CAMPUSOS_TEST_MAINTENANCE !== '1', 'Requires local Keycloak and PostgreSQL fixtures')
 test.setTimeout(240_000)
@@ -78,6 +78,8 @@ test('maintenance ticket lifecycle, reopening, technician scope, SLA, outage imp
 
     // Technician reports broken equipment through the browser UI.
     await techPage.reload()
+    await openWorkspaceTools(techPage)
+    await techPage.getByRole('link',{name:'Maintenance',exact:true}).click()
     await techPage.getByRole('link',{name:'Maintenance and outages'}).click()
     const maintTech = techPage.getByRole('region', { name: 'Maintenance and outages' })
     await maintTech.getByText('Report maintenance issue', { exact: true }).click()
@@ -92,6 +94,8 @@ test('maintenance ticket lifecycle, reopening, technician scope, SLA, outage imp
 
     // Dispatcher sees and triages the ticket in the Dispatcher board.
     await page.reload()
+    await openWorkspaceTools(page)
+    await page.getByRole('link',{name:'Maintenance',exact:true}).click()
     await page.getByRole('link',{name:'Maintenance and outages'}).click()
     const maintAdmin = page.getByRole('region', { name: 'Maintenance and outages' })
     await expect(maintAdmin.getByText('EQUIPMENT · Laser Cutter · OPEN')).toBeVisible()
