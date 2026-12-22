@@ -10,6 +10,10 @@ DECLARE
     ece uuid;
     technical_club uuid;
     lab_workflow constant uuid := 'a6000000-0000-4000-8000-000000000001';
+    faculty_route constant uuid := 'a6000000-0000-4000-8000-000000000002';
+    campus_route constant uuid := 'a6000000-0000-4000-8000-000000000003';
+    room_route constant uuid := 'a6000000-0000-4000-8000-000000000004';
+    institution_route constant uuid := 'a5000000-0000-4000-8000-000000000021';
     stages constant jsonb := '{"stages":[
         {"label":"Faculty review","role":"FACULTY","scope":"DEPARTMENT"},
         {"label":"HOD review","role":"HOD","scope":"DEPARTMENT"}
@@ -102,6 +106,45 @@ BEGIN
 
     INSERT INTO resource_policies(tenant_id,resource_id,revision,rules,effective_at)
     VALUES (alder,'a6000000-0000-4000-8000-000000000012',1,'{}',now())
+    ON CONFLICT (tenant_id,resource_id,revision) DO NOTHING;
+
+    INSERT INTO resources(id,tenant_id,campus_id,department_id,type,name,capacity,status)
+    VALUES ('a6000000-0000-4000-8000-000000000013',alder,north,cse,'ROOM','CSE Exam Room 101',60,'ACTIVE')
+    ON CONFLICT (id) DO NOTHING;
+
+    INSERT INTO workflow_definitions(id,tenant_id,department_id,name,draft_graph) VALUES
+        (faculty_route,alder,cse,'CSE faculty booking',
+         '{"stages":[{"label":"HOD review","role":"HOD","scope":"DEPARTMENT"}]}'),
+        (room_route,alder,cse,'CSE classroom booking',stages),
+        (campus_route,alder,NULL,'Campus facility booking',
+         '{"stages":[{"label":"Campus review","role":"CAMPUS_ADMIN","scope":"CAMPUS"}]}')
+    ON CONFLICT (id) DO NOTHING;
+    INSERT INTO workflow_versions(tenant_id,definition_id,number,graph,publisher_id)
+    SELECT alder,id,1,draft_graph,publisher FROM workflow_definitions
+    WHERE tenant_id=alder AND id IN (faculty_route,room_route,campus_route)
+    ON CONFLICT (tenant_id,definition_id,number) DO NOTHING;
+
+    -- Upgrade only known fixture policies. Existing reservations retain their original versions.
+    INSERT INTO resource_policies(tenant_id,resource_id,revision,rules,effective_at)
+    SELECT alder,r.id,coalesce(p.revision,0)+1,
+        jsonb_build_object('bookingOnly',true,'adminWorkflowId',institution_route) ||
+        CASE WHEN r.department_id=cse THEN jsonb_build_object(
+             'workspaceWorkflowId',CASE WHEN r.type='ROOM' THEN room_route ELSE lab_workflow END,
+             'facultyWorkflowId',faculty_route,'hodWorkflowId',campus_route)
+        ELSE jsonb_build_object('workspaceWorkflowId',campus_route) END,now()
+    FROM resources r LEFT JOIN LATERAL (
+        SELECT revision,rules FROM resource_policies
+        WHERE tenant_id=r.tenant_id AND resource_id=r.id ORDER BY revision DESC LIMIT 1
+    ) p ON true
+    WHERE r.tenant_id=alder AND r.campus_id=north AND (
+        (r.department_id=cse AND (
+            (r.id='a6000000-0000-4000-8000-000000000013' AND p.revision IS NULL)
+            OR (r.id IN ('a5000000-0000-4000-8000-000000000011','a6000000-0000-4000-8000-000000000011')
+                AND p.rules=jsonb_build_object('workspaceWorkflowId',lab_workflow))))
+        OR (p.revision=1 AND p.rules='{}'::jsonb AND r.id IN (
+            'a6000000-0000-4000-8000-000000000012','a5000000-0000-4000-8000-000000000012',
+            'a5000000-0000-4000-8000-000000000013','a5000000-0000-4000-8000-000000000014',
+            'a5000000-0000-4000-8000-000000000015')))
     ON CONFLICT (tenant_id,resource_id,revision) DO NOTHING;
 END
 $demo$;

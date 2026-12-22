@@ -1456,6 +1456,7 @@ export interface components {
             departmentId?: string;
             /** Format: int64 */
             number?: number;
+            bookingOnly?: boolean;
         };
         SearchHit: {
             /** Format: uuid */
@@ -1542,6 +1543,11 @@ export interface components {
             purpose?: string;
             stage?: string;
             resourceName?: string;
+            requesterName?: string;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
             /** Format: int64 */
             version?: number;
             /** Format: date-time */

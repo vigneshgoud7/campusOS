@@ -19,10 +19,14 @@ class WorkspaceCatalog {
     private static final Set<String> STATUSES = Set.of("ACTIVE", "INACTIVE", "RETIRED");
     private static final String RESOURCE_ROWS = """
             select r.*,c.name as campus_name,
-                   (select (p.rules->>'workspaceWorkflowId')::uuid from resource_policies p
-                    where (p.tenant_id,p.resource_id)=(r.tenant_id,r.id) and p.effective_at<=now()
-                    order by p.revision desc limit 1) as workspace_workflow_id
+                   (policy.rules->>'workspaceWorkflowId')::uuid as default_route,
+                   (policy.rules->>'facultyWorkflowId')::uuid as faculty_route,
+                   (policy.rules->>'hodWorkflowId')::uuid as hod_route,
+                   (policy.rules->>'adminWorkflowId')::uuid as admin_route
             from resources r
+            left join lateral (select p.rules from resource_policies p
+                where (p.tenant_id,p.resource_id)=(r.tenant_id,r.id) and p.effective_at<=now()
+                order by p.revision desc limit 1) policy on true
             join campuses c on (c.tenant_id,c.id)=(r.tenant_id,r.campus_id) where r.tenant_id=?
             """;
     private final JdbcClient db;
@@ -39,6 +43,13 @@ class WorkspaceCatalog {
     @Schema(name = "WorkspaceResourceEdit")
     record ResourceEdit(String name, String type, UUID campusId, long capacity, String status, Long version) {}
     record ResourceScope(UUID id, UUID campusId, UUID departmentId, UUID laboratoryId, String status, long version) {
+        UUID route(WorkspaceAccess actor, UUID fallback, UUID faculty, UUID hod, UUID admin) {
+            if (admin != null && actor.can("CAMPUS_ADMIN", campusId, null, null)) return admin;
+            if (hod != null && actor.can("HOD", campusId, departmentId, laboratoryId)) return hod;
+            if (faculty != null && actor.can("FACULTY", campusId, departmentId, laboratoryId)) return faculty;
+            return fallback;
+        }
+
         boolean editable(WorkspaceAccess actor) {
             return actor.managesResource(campusId, departmentId, laboratoryId);
         }
@@ -70,7 +81,9 @@ class WorkspaceCatalog {
                 rs.getString("status"), rs.getLong("version"));
         return new Resource(item.id(), rs.getString("name"), rs.getString("type"), rs.getString("campus_name"),
                 item.campusId(), item.departmentId(), item.laboratoryId(), rs.getLong("capacity"), item.status(),
-                item.version(), item.editable(actor), rs.getObject("workspace_workflow_id", UUID.class));
+                item.version(), item.editable(actor), item.route(actor, rs.getObject("default_route", UUID.class),
+                        rs.getObject("faculty_route", UUID.class), rs.getObject("hod_route", UUID.class),
+                        rs.getObject("admin_route", UUID.class)));
     }
 
     private boolean visible(Resource item) {

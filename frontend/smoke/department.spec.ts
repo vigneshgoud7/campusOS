@@ -126,3 +126,71 @@ test('CSE lab requires faculty then HOD approval and keeps student requests priv
   await page.getByRole('button',{name:'Confirm cancellation'}).click()
   await expect(detail).toContainText('Cancelled')
 })
+
+test('Faculty book CSE rooms and labs directly through HOD without self-review', async ({browser,baseURL}) => {
+  process.loadEnvFile('../.env')
+  const faculty = await signIn(browser,baseURL!,'faculty-01','FACULTY')
+  const hod = await signIn(browser,baseURL!,'hod-cse','HOD')
+  const student = await signIn(browser,baseURL!,'student-01','STUDENT')
+  const resources = await faculty.get<Resource[]>('/resources')
+  const templates = await faculty.get<Template[]>('/templates')
+  const direct = templates.find(t=>t.name==='CSE faculty booking')!
+  const {page} = faculty
+  for (const name of ['CSE Exam Room 101','Computer Lab']) {
+    const room = resources.find(r=>r.name===name)!
+    expect(room.workspaceWorkflowId).toBe(direct.id)
+    const start = new Date(Math.ceil(Date.now()/60000)*60000 + 8*86400000)
+    const end = new Date(start.getTime()+3600000)
+    const title = 'Midterm ' + randomUUID()
+    const purpose = 'Database systems test for section A'
+    const body = {title,purpose,workflowId:direct.id,resourceId:room.id,startAt:start.toISOString(),endAt:end.toISOString()}
+    expect((await student.post('/requests',body)).status()).toBe(400)
+    expect((await student.post('/requests',{title,purpose,workflowId:direct.id})).status()).toBe(400)
+    await page.getByRole('button',{name:'New request'}).click()
+    await page.getByLabel('Request title').fill(title)
+    await page.getByLabel('Resource Optional').selectOption(room.id)
+    await expect(page.getByLabel('Approval workflow')).toHaveValue(direct.id)
+    await expect(page.getByLabel('Approval workflow')).toBeDisabled()
+    await page.getByLabel('Starts',{exact:true}).fill(localTime(start))
+    await page.getByLabel('Ends',{exact:true}).fill(localTime(end))
+    await page.getByLabel('Purpose',{exact:true}).fill(purpose)
+    await page.getByRole('button',{name:'Submit for review'}).click()
+    const detail = page.getByRole('dialog',{name:title})
+    await expect(detail).toContainText('In review')
+    const task = (await hod.get<Task[]>('/approvals')).find(t=>t.title===title)!
+    expect(task).toMatchObject({stage:'HOD review',resourceName:name,requesterName:'Meera Shah'})
+    expect(Date.parse(task.startAt!)).toBe(+start)
+    expect(Date.parse(task.endAt!)).toBe(+end)
+    expect((await faculty.post('/approvals/'+task.id,{version:task.version,outcome:'APPROVE'})).status()).toBe(404)
+    await hod.page.reload()
+    await approve(hod.page,title,'HOD review','Confirmed')
+    await page.reload()
+    await expect(detail).toContainText('Confirmed')
+    await page.getByRole('button',{name:'Cancel request'}).click()
+    await page.getByRole('button',{name:'Confirm cancellation'}).click()
+    await expect(detail).toContainText('Cancelled')
+    await page.keyboard.press('Escape')
+  }
+})
+
+test('HOD and club bookings reach campus admin, whose own requests escalate', async ({browser,baseURL}) => {
+  process.loadEnvFile('../.env')
+  const admin = await signIn(browser,baseURL!,'campus-admin','CAMPUS_ADMIN')
+  const templates = await admin.get<Template[]>('/templates')
+  const campus = templates.find(t=>t.name==='Campus facility booking')!
+  const rooms = await admin.get<Resource[]>('/resources')
+  expect(rooms.find(r=>r.name==='Computer Lab')?.workspaceWorkflowId).toBe(templates.find(t=>t.name==='Campus request')!.id)
+  for (const [username,role,name] of [['hod-cse','HOD','Computer Lab'],['club-organizer','CLUB_ORGANIZER','Alder Auditorium']]) {
+    const user = await signIn(browser,baseURL!,username,role)
+    const room = (await user.get<Resource[]>('/resources')).find(r=>r.name===name)!
+    expect(room.workspaceWorkflowId).toBe(campus.id)
+    const title = 'Workshop ' + randomUUID()
+    const sent = await user.post('/requests',{title,purpose:'Campus workshop',workflowId:campus.id,resourceId:room.id,
+      startAt:new Date(Date.now()+86400000).toISOString(),endAt:new Date(Date.now()+90000000).toISOString()})
+    expect(sent.ok()).toBe(true)
+    const task = (await admin.get<Task[]>('/approvals')).find(t=>t.title===title)!
+    expect(task.stage).toBe('Campus review')
+    const rejected = await admin.post('/approvals/'+task.id,{version:task.version,outcome:'REJECT',reason:'Select another date'})
+    expect(rejected.ok()).toBe(true)
+  }
+})

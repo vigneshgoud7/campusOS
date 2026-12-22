@@ -14,7 +14,7 @@ export type RequestItem = {
   resourceName?: string; startAt?: string; endAt?: string; cancellable: boolean
 }
 export type RequestDetail = {request: RequestItem; purpose: string; timeline: Event[]}
-export type Task = {id: string; requestId: string; title: string; purpose: string; stage: string; resourceName?: string; version: number; dueAt?: string}
+export type Task = {id: string; requestId: string; title: string; purpose: string; stage: string; resourceName?: string; requesterName: string; startAt?: string; endAt?: string; version: number; dueAt?: string}
 export type Resource = {
   id: string; name: string; type: string; campusName: string; campusId: string; departmentId?: string;
   capacity: number; status: string; version: number; editable: boolean; workspaceWorkflowId?: string
@@ -36,7 +36,7 @@ export type Overview = {
 export type Outcome = {id: string; state: string}
 export type Stage = {label: string; role: string; scope: string}
 export type Definition = {id:string; name:string; departmentId?:string; version:number; published?:number; stages:Stage[]}
-export type Template = {id:string; name:string; departmentId?:string; number:number}
+export type Template = {id:string; name:string; departmentId?:string; number:number; bookingOnly:boolean}
 export type Department = {id:string; name:string; campusName:string}
 
 export class ApiError extends Error {

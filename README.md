@@ -23,8 +23,8 @@ Run the three startup commands above after updating an existing checkout. The in
 | Login | Role | Scope |
 |---|---|---|
 | `student-01`, `student-02` | Students | CSE |
-| `faculty-01` | First reviewer | CSE |
-| `hod-cse` | Final reviewer | CSE |
+| `faculty-01` | Request rooms and labs, review student bookings | CSE |
+| `hod-cse` | Review student and faculty bookings, request facilities | CSE |
 | `resource-manager` | Resource manager | CSE |
 | `club-organizer` | Club organizer | Technical Club |
 | `dispatcher-01`, `technician-01` | Dispatcher and technician | Alder North |
@@ -37,7 +37,20 @@ Find each password in `.env` using the uppercase login with hyphens replaced by 
 3. As `faculty-01`, open **Approval inbox** and approve the request. The student should still see **In review**.
 4. As `hod-cse`, approve the second review. Refresh **My requests** as the student to check the result and both reviewers in the timeline. The final decision can return a conflict if the slot was taken.
 
-For automated verification after frontend setup, run the following from the repository root. The test uses the local demo accounts, creates a booking seven days ahead, and cancels it after verification. The request history and notifications remain visible.
+**Faculty test or practical.** Sign in as `faculty-01`, open **New request**, select **CSE Exam Room 101**, **Computer Lab** or **Robotics Lab**, and enter the exam, section, time and purpose. **CSE faculty booking** goes straight to `hod-cse`. Check the requester, resource, local time and purpose in **Approval inbox** before approving, returning for changes or rejecting.
+
+| Alder North booking | Review order |
+|---|---|
+| CSE classroom or lab, ordinary member including a student | CSE faculty → CSE HOD |
+| Same resources, matching faculty grant | CSE HOD |
+| Same resources, matching HOD grant | Campus administrator |
+| Shared studio, auditorium, media kit or sports court, including club events | Campus administrator |
+| Electronics Lab, pending ECE reviewer staffing | Campus administrator |
+| Campus administrator using any of these resources | Institution administrator (`local-admin`) |
+
+These are demo policies. The API checks grants at submission, and a requester cannot review their own request. A CSE resource manager can maintain the CSE inventory without gaining academic approval rights. Dispatchers triage maintenance reports and assign technicians. Auditors can inspect campus audit activity. These staff roles retain ordinary member booking access. Existing requests keep their original workflow version.
+
+For automated verification after frontend setup, run the following from the repository root. The tests use demo accounts, cancel confirmed test bookings and reject sample workshop requests. The request history and notifications remain visible.
 
 ```powershell
 $env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'

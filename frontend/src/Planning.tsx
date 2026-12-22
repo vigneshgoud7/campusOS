@@ -88,7 +88,7 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
   const attempt=useRef<{body:string;key:string} | undefined>(undefined)
   const requiredWorkflow = chosen?.workspaceWorkflowId
   const available = templates.data?.filter(template =>
-    (!requiredWorkflow || template.id === requiredWorkflow) &&
+    (requiredWorkflow ? template.id === requiredWorkflow : !template.bookingOnly) &&
     (!chosen || !template.departmentId || chosen.departmentId === template.departmentId)
   ) ?? []
   function submit(event:FormEvent<HTMLFormElement>) {
@@ -153,6 +153,8 @@ export function Approvals({api,navigate,id}:{api:WorkspaceApi;navigate:Navigate;
     {id && <Dialog title={task?.title ?? 'Assigned review'} onClose={()=>navigate('approvals')} wide>
       {task ? <form className="form" onSubmit={event=>decide(event,task)}>
         <span className="detail-meta"><Badge state="PENDING"/>{task.stage} {task.resourceName?' · '+task.resourceName:''}</span>
+        <p className="body-copy">Requested by {task.requesterName}</p>
+        {task.startAt && task.endAt && <p className="inline-info">{date(task.startAt)} – {date(task.endAt)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}
         <p className="body-copy">{task.purpose}</p>
         <label>Decision<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="APPROVE">Approve</option><option value="RETURN">Return for clarification</option><option value="REJECT">Reject</option></select></label>
         <label>Reason shared with requester<textarea name="reason" required={outcome!=='APPROVE'} rows={4} maxLength={1500}/></label>

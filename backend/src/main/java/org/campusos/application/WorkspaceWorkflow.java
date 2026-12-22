@@ -40,7 +40,7 @@ class WorkspaceWorkflow {
     record Definition(UUID id, String name, UUID departmentId, long version, Long published, List<Stage> stages) {}
     record WorkflowEdit(String name, UUID departmentId, Long version, List<Stage> stages) {}
     record Publish(long version) {}
-    record Template(UUID id, String name, UUID departmentId, long number) {}
+    record Template(UUID id, String name, UUID departmentId, long number, boolean bookingOnly) {}
     @Schema(name = "WorkspaceSubmission")
     record Submission(UUID workflowId, String title, String purpose, UUID resourceId, OffsetDateTime startAt, OffsetDateTime endAt) {}
     record Snapshot(String title, String purpose) {}
@@ -49,9 +49,15 @@ class WorkspaceWorkflow {
     record RequestItem(UUID id, String title, String workflowName, long workflowVersion, String state, OffsetDateTime submittedAt,
                        String resourceName, OffsetDateTime startAt, OffsetDateTime endAt, boolean cancellable) {}
     record RequestDetail(RequestItem request, String purpose, List<WorkspaceActivity.Event> timeline) {}
-    record Task(UUID id, UUID requestId, String title, String purpose, String stage, String resourceName, long version, OffsetDateTime dueAt) {}
+    record Task(UUID id, UUID requestId, String title, String purpose, String stage, String resourceName,
+                String requesterName, OffsetDateTime startAt, OffsetDateTime endAt, long version, OffsetDateTime dueAt) {}
     record Decision(long version, String outcome, String reason) {}
-    private record Publication(UUID id, UUID departmentId, String graph) {}
+    private record Publication(UUID id, UUID departmentId, String graph, boolean bookingOnly) {}
+    private static final String BOOKING_ONLY = """
+            exists (select from resource_policies p where p.tenant_id=d.tenant_id
+                and p.rules->>'bookingOnly'='true' and d.id::text in (p.rules->>'workspaceWorkflowId',p.rules->>'facultyWorkflowId',p.rules->>'hodWorkflowId'))
+            as booking_only
+            """;
     private record Execution(UUID id, UUID requesterId, UUID workflowVersionId, String state, UUID instanceId,
                              UUID revisionId, String title, UUID reservationId, UUID resourceId, UUID departmentId,
                              String graph, UUID assigneeId, UUID executionId, long taskVersion, String taskState, int stage) {}
@@ -132,7 +138,9 @@ class WorkspaceWorkflow {
 
     List<Template> templates(WorkspaceAccess actor) {
         return db.sql("""
-                select d.id,d.name,d.department_id,max(v.number) as number from workflow_definitions d
+                select d.id,d.name,d.department_id,max(v.number) as number,
+                """ + BOOKING_ONLY + """
+                from workflow_definitions d
                 join workflow_versions v on (v.tenant_id,v.definition_id)=(d.tenant_id,d.id)
                 where d.tenant_id=? and jsonb_exists(v.graph,'stages') group by d.id order by d.name,d.id limit 100
                 """).param(actor.tenant()).query(Template.class).list();
@@ -191,12 +199,15 @@ class WorkspaceWorkflow {
             return new Outcome(existing, state);
         }
         var publication = db.sql("""
-                select v.id,d.department_id,v.graph::text from workflow_versions v join workflow_definitions d
+                select v.id,d.department_id,v.graph::text,
+                """ + BOOKING_ONLY + """
+                from workflow_versions v join workflow_definitions d
                   on (d.tenant_id,d.id)=(v.tenant_id,v.definition_id)
                 where v.tenant_id=? and v.definition_id=? and jsonb_exists(v.graph,'stages')
                 order by v.number desc limit 1
                 """).params(actor.tenant(), edit.workflowId()).query(Publication.class).optional().orElseThrow(WorkspaceAccess::notFound);
         var resource = edit.resourceId() == null ? null : catalog.resource(actor, edit.resourceId());
+        if (resource == null && publication.bookingOnly()) throw invalid("Choose a resource for this booking workflow.");
         if (resource == null && (edit.startAt() != null || edit.endAt() != null)) throw invalid("Choose a resource before setting an interval.");
         if (resource != null && (!resource.status().equals("ACTIVE") || edit.startAt() == null || edit.endAt() == null
                 || edit.startAt().isBefore(OffsetDateTime.now()) || !edit.endAt().isAfter(edit.startAt())
@@ -204,7 +215,6 @@ class WorkspaceWorkflow {
         var scope = scope(actor, publication.departmentId(), resource);
         var stages = stages(publication.graph());
         if (stages == null || stages.isEmpty()) throw conflict("This workflow has no configured review stages.");
-        for (var stage : stages) reviewer(actor, scope, actor.member(), stage);
         UUID request = db.sql("""
                 insert into requests(tenant_id,requester_id,workflow_version_id,state) values (?,?,?,'IN_REVIEW') returning id
                 """).params(actor.tenant(), actor.member(), publication.id()).query(UUID.class).single();
@@ -217,16 +227,20 @@ class WorkspaceWorkflow {
         if (resource != null) {
             db.sql("select id from resources where tenant_id=? and id=? for update")
                     .params(actor.tenant(), resource.id()).query(UUID.class).single();
-            record Policy(UUID id, boolean graphWorkflow, UUID workspaceWorkflowId) {}
+            record Policy(UUID id, boolean graphWorkflow, UUID defaultRoute, UUID facultyRoute, UUID hodRoute, UUID adminRoute) {}
             var policy = db.sql("""
                     select id,jsonb_exists(rules,'workflowId') as graph_workflow,
-                           (rules->>'workspaceWorkflowId')::uuid as workspace_workflow_id
+                           (rules->>'workspaceWorkflowId')::uuid as default_route,
+                           (rules->>'facultyWorkflowId')::uuid as faculty_route,
+                           (rules->>'hodWorkflowId')::uuid as hod_route,
+                           (rules->>'adminWorkflowId')::uuid as admin_route
                     from resource_policies where tenant_id=? and resource_id=? and effective_at<=clock_timestamp()
                     order by revision desc limit 1
                     """).params(actor.tenant(), resource.id()).query(Policy.class)
                     .optional().orElseThrow(() -> conflict("This resource has no active booking policy."));
             if (policy.graphWorkflow()) throw invalid("Submit this booking from Reservation policies to use its configured workflow.");
-            if (policy.workspaceWorkflowId() != null && !policy.workspaceWorkflowId().equals(edit.workflowId())) {
+            UUID route = resource.route(actor, policy.defaultRoute(), policy.facultyRoute(), policy.hodRoute(), policy.adminRoute());
+            if ((route != null || publication.bookingOnly()) && !edit.workflowId().equals(route)) {
                 throw invalid("Use the approval workflow required by this resource.");
             }
             db.sql("""
@@ -234,6 +248,7 @@ class WorkspaceWorkflow {
                     values (?,?,?,?,tstzrange(?,?,'[)'),'IN_REVIEW')
                     """).params(actor.tenant(), request, resource.id(), policy.id(), edit.startAt(), edit.endAt()).update();
         }
+        for (var stage : stages) reviewer(actor, scope, actor.member(), stage);
         activity.audit(actor, "REQUEST_SUBMITTED", "REQUEST", request, scope.campus(), title);
         queue(actor, request, instance, revision, actor.member(), title, scope, stages.getFirst(), 0);
         db.sql("""
@@ -261,12 +276,14 @@ class WorkspaceWorkflow {
         if (reviewRoles.isEmpty()) return List.of();
         return db.sql("""
                 select t.id,n.request_id,p.snapshot->>'title' as title,p.snapshot->>'purpose' as purpose,
-                       n.evaluation->>'label' as stage,s.name as resource_name,t.version,t.due_at
+                       n.evaluation->>'label' as stage,s.name as resource_name,t.version,t.due_at,
+                       m.display_name as requester_name,lower(b.requested_slot) as start_at,upper(b.requested_slot) as end_at
                 from approval_tasks t join node_executions n on (n.tenant_id,n.id)=(t.tenant_id,t.execution_id)
                 join request_revisions p on (p.tenant_id,p.id)=(n.tenant_id,n.revision_id)
                 join requests r on (r.tenant_id,r.id)=(n.tenant_id,n.request_id)
                 join workflow_versions v on (v.tenant_id,v.id)=(r.tenant_id,r.workflow_version_id)
                 join workflow_definitions d on (d.tenant_id,d.id)=(v.tenant_id,v.definition_id)
+                join memberships m on (m.tenant_id,m.id)=(r.tenant_id,r.requester_id)
                 left join departments department on (department.tenant_id,department.id)=(d.tenant_id,d.department_id)
                 left join reservations b on (b.tenant_id,b.request_id)=(n.tenant_id,n.request_id)
                 left join resources s on (s.tenant_id,s.id)=(b.tenant_id,b.resource_id)
