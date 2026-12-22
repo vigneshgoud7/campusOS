@@ -7,21 +7,20 @@ type SummaryItem = {
   page: 'requests' | 'approvals' | 'resources' | 'notifications'
   label: string
   value: number
-  color: string
 }
 
 function Summary({data,profile}: DashboardProps) {
   const {totals} = data
   const metrics: SummaryItem[] = [
-    {page:'requests', label:'My requests', value:totals.requests, color:'blue'},
-    {page:'approvals', label:'Pending reviews', value:totals.approvals, color:'orange'},
-    {page:'resources', label:'Active resources', value:totals.resources, color:'accent'},
-    {page:'notifications', label:'Unread notifications', value:totals.unread, color:'violet'},
+    {page:'requests', label:'My requests', value:totals.requests},
+    {page:'approvals', label:'Pending reviews', value:totals.approvals},
+    {page:'resources', label:'Active resources', value:totals.resources},
+    {page:'notifications', label:'Unread notifications', value:totals.unread},
   ]
   return <section className="summary" aria-label="Workspace summary">
     {metrics.filter(item=>profile.views.includes(item.page)).map(item=>
       <a key={item.page} className="panel metric" href={'#/'+item.page}>
-        <span className={'row-icon '+item.color}><Icon name={item.page} size={22}/></span>
+        <span className="row-icon"><Icon name={item.page} size={22}/></span>
         <span className="metric-value">{item.label}<strong>{item.value.toLocaleString()}</strong></span>
         <Icon name="arrowUpRight" size={16}/>
       </a>
