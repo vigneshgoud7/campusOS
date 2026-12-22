@@ -1482,6 +1482,8 @@ export interface components {
             /** Format: int64 */
             version?: number;
             editable?: boolean;
+            /** Format: uuid */
+            workspaceWorkflowId?: string;
         };
         RequestItem: {
             /** Format: uuid */

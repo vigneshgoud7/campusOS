@@ -7,7 +7,10 @@ function New-LocalPassword {
     return [Convert]::ToBase64String($bytes)
 }
 $existing = if (Test-Path -LiteralPath $path) { [IO.File]::ReadAllText($path) } else { '' }
-$settings = 'POSTGRES_PASSWORD', 'CAMPUSOS_APP_PASSWORD', 'CAMPUSOS_SMOKE_PASSWORD', 'CAMPUSOS_MIGRATION_PASSWORD', 'CAMPUSOS_OIDC_SECRET', 'CAMPUSOS_MFA_PROBE_PASSWORD', 'CAMPUSOS_ADMIN_PASSWORD', 'CAMPUSOS_ADMIN_OTP' | Where-Object {
+$keys = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) '.env.example') | ForEach-Object {
+    if ($_ -match '^([A-Z0-9_]+)=$') { $Matches[1] }
+}
+$settings = $keys | Where-Object {
     $existing -notmatch "(?m)^$_="
 } | ForEach-Object {
     "$_=$(New-LocalPassword)"

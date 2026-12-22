@@ -16,6 +16,35 @@ Open [CampusOS](http://127.0.0.1:18080) and choose **Check again**. The screen s
 
 The initializer generates independent random passwords in a Git-ignored root `.env` and preserves an existing file. With another shell, copy `.env.example` to `.env` and fill each field with a separately generated secret before starting. Keep this file with the local data volume. Changing a password in the file alone cannot update an existing database role. To stop the services and keep PostgreSQL data, run `docker compose down`.
 
+### Try the CSE lab approval
+
+Run the three startup commands above after updating an existing checkout. The initializer adds any missing demo secrets to the ignored `.env` file. Compose recreates the disposable Keycloak service when its environment changes. The fixture job adds the Alder North departments CSE, ECE and Facilities, the Technical Club and the following fictional users.
+
+| Login | Role | Scope |
+|---|---|---|
+| `student-01`, `student-02` | Students | CSE |
+| `faculty-01` | First reviewer | CSE |
+| `hod-cse` | Final reviewer | CSE |
+| `resource-manager` | Resource manager | CSE |
+| `club-organizer` | Club organizer | Technical Club |
+| `dispatcher-01`, `technician-01` | Dispatcher and technician | Alder North |
+| `auditor-01`, `campus-admin` | Auditor and campus administrator | Alder North |
+
+Find each password in `.env` using the uppercase login with hyphens replaced by underscores, for example `CAMPUSOS_DEMO_STUDENT_01_PASSWORD`. For the campus administrator's second factor run `./infrastructure/admin-code.ps1 -User campus-admin`. The default command still serves `local-admin`.
+
+1. Use separate browser profiles for the three users, or sign out between steps. Choose **Alder Institute** in each session.
+2. As `student-01`, open **New request**, select **Robotics Lab** or **Computer Lab** and choose an unused future interval. The resource selects **CSE lab booking** automatically.
+3. As `faculty-01`, open **Approval inbox** and approve the request. The student should still see **In review**.
+4. As `hod-cse`, approve the second review. Refresh **My requests** as the student to check the result and both reviewers in the timeline. The final decision can return a conflict if the slot was taken.
+
+For automated verification after frontend setup, run the following from the repository root. The test uses the local demo accounts, creates a booking seven days ahead, and cancels it after verification. The request history and notifications remain visible.
+
+```powershell
+$env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'
+$env:CAMPUSOS_TEST_DEPARTMENT = '1'
+npm --prefix frontend run test:smoke -- department.spec.ts --workers=1
+```
+
 ## Build and verify
 
 The backend Docker build uses the Apache Maven Wrapper, verifies the Maven distribution checksum, compiles with Java 25, runs tests and packages the Spring Boot jar. A local Java installation is optional. With JDK 25 and JAVA_HOME configured, use `backend/mvnw.cmd -f backend/pom.xml verify` from the root on Windows, or `sh backend/mvnw -f backend/pom.xml verify` with unzip available on Unix.

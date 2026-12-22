@@ -154,4 +154,5 @@ FROM (VALUES
 JOIN request_revisions p ON (p.tenant_id,p.request_id)=(r.tenant_id,r.id) AND p.number=1
 JOIN campuses c ON c.tenant_id=r.tenant_id AND c.name='Alder North'
 ON CONFLICT (id) DO NOTHING;
+\ir local-departments.sql
 COMMIT;

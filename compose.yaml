@@ -95,6 +95,17 @@ services:
       CAMPUSOS_MFA_PROBE_PASSWORD: ${CAMPUSOS_MFA_PROBE_PASSWORD:?Run infrastructure/init-local.ps1}
       CAMPUSOS_OIDC_SECRET: ${CAMPUSOS_OIDC_SECRET}
       CAMPUSOS_SMOKE_PASSWORD: ${CAMPUSOS_SMOKE_PASSWORD}
+      CAMPUSOS_DEMO_STUDENT_01_PASSWORD: ${CAMPUSOS_DEMO_STUDENT_01_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_STUDENT_02_PASSWORD: ${CAMPUSOS_DEMO_STUDENT_02_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_FACULTY_01_PASSWORD: ${CAMPUSOS_DEMO_FACULTY_01_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_HOD_CSE_PASSWORD: ${CAMPUSOS_DEMO_HOD_CSE_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_CLUB_ORGANIZER_PASSWORD: ${CAMPUSOS_DEMO_CLUB_ORGANIZER_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_RESOURCE_MANAGER_PASSWORD: ${CAMPUSOS_DEMO_RESOURCE_MANAGER_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_DISPATCHER_01_PASSWORD: ${CAMPUSOS_DEMO_DISPATCHER_01_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_TECHNICIAN_01_PASSWORD: ${CAMPUSOS_DEMO_TECHNICIAN_01_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_AUDITOR_01_PASSWORD: ${CAMPUSOS_DEMO_AUDITOR_01_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_CAMPUS_ADMIN_PASSWORD: ${CAMPUSOS_DEMO_CAMPUS_ADMIN_PASSWORD:?Run infrastructure/init-local.ps1}
+      CAMPUSOS_DEMO_CAMPUS_ADMIN_OTP: ${CAMPUSOS_DEMO_CAMPUS_ADMIN_OTP:?Run infrastructure/init-local.ps1}
     volumes:
       - ./infrastructure/keycloak/local-realm.json:/opt/keycloak/data/import/campusos-dev-realm.json:ro
 
@@ -108,6 +119,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./infrastructure/postgres/local-memberships.sql:/fixtures.sql:ro
+      - ./infrastructure/postgres/local-departments.sql:/local-departments.sql:ro
     command: ["psql", "-h", "db", "-U", "postgres", "-d", "campusos", "-v", "ON_ERROR_STOP=1", "-f", "/fixtures.sql"]
 
   verify:

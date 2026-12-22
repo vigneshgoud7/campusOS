@@ -17,7 +17,7 @@ export type RequestDetail = {request: RequestItem; purpose: string; timeline: Ev
 export type Task = {id: string; requestId: string; title: string; purpose: string; stage: string; resourceName?: string; version: number; dueAt?: string}
 export type Resource = {
   id: string; name: string; type: string; campusName: string; campusId: string; departmentId?: string;
-  capacity: number; status: string; version: number; editable: boolean
+  capacity: number; status: string; version: number; editable: boolean; workspaceWorkflowId?: string
 }
 export type CalendarEntry = {id: string; resourceId: string; resourceName: string; startAt: string; endAt?: string; state: 'CONFIRMED' | 'CLOSED'}
 export type Ticket = {

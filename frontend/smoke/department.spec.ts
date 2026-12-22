@@ -1,0 +1,128 @@
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { signInAs } from './localIdentity'
+import type { Profile, Resource, Task, Template } from '../src/operations'
+
+test.skip(process.env.CAMPUSOS_TEST_DEPARTMENT !== '1', 'Requires the local Alder department fixtures')
+test.setTimeout(150_000)
+
+const tenant = 'a4000000-0000-4000-8000-000000000011'
+const operations = '/api/v1/operations'
+
+async function signIn(browser: Browser, baseURL: string, username: string, role: string) {
+  const page = await browser.newPage({baseURL})
+  const key = 'CAMPUSOS_DEMO_' + username.toUpperCase().replaceAll('-', '_') + '_PASSWORD'
+  const otp = username === 'campus-admin' ? process.env.CAMPUSOS_DEMO_CAMPUS_ADMIN_OTP : undefined
+  await signInAs(page, tenant, username, process.env[key]!, otp)
+  const csrf = (await (await page.request.get('/api/v1/csrf')).json()).token
+  const headers = {'X-Institution-Id':tenant, 'X-CSRF-TOKEN':csrf}
+  async function get<T>(path: string): Promise<T> {
+    const response = await page.request.get(operations + path, {headers})
+    expect(response.status()).toBe(200)
+    return response.json()
+  }
+  const profile = await get<Profile>('/profile')
+  expect(profile.roles).toEqual([role])
+  const post = (path: string, data: unknown) => page.request.post(operations + path, {
+    headers:{...headers, 'Idempotency-Key':randomUUID()}, data,
+  })
+  return {page, get, post, profile}
+}
+
+test('Alder staff have scoped permissions and separate administrative access', async ({browser,baseURL}) => {
+  process.loadEnvFile('../.env')
+  const accounts = [
+    ['club-organizer', 'CLUB_ORGANIZER'], ['resource-manager', 'RESOURCE_MANAGER'],
+    ['dispatcher-01', 'FACILITIES_DISPATCHER'], ['technician-01', 'TECHNICIAN'],
+    ['auditor-01', 'AUDITOR'], ['campus-admin', 'CAMPUS_ADMIN'],
+  ]
+  for (const [username,role] of accounts) {
+    const {page,profile,get,post} = await signIn(browser,baseURL!,username,role)
+    try {
+      expect(profile.views.includes('administration')).toBe(role === 'CAMPUS_ADMIN')
+      expect(profile.views.includes('audit')).toBe(['CAMPUS_ADMIN','AUDITOR'].includes(role))
+      const headers = {'X-Institution-Id':tenant}
+      const directory = await page.request.get('/api/v1/admin',{headers})
+      expect(directory.status()).toBe(role === 'CAMPUS_ADMIN' ? 200 : 403)
+      const audit = await page.request.get(operations+'/audit',{headers})
+      expect(audit.status()).toBe(['CAMPUS_ADMIN','AUDITOR'].includes(role) ? 200 : 403)
+      if (role === 'RESOURCE_MANAGER') {
+        const resources = await get<Resource[]>('/resources')
+        expect(resources.find(item=>item.name==='Robotics Lab')?.editable).toBe(true)
+        const electronics = resources.find(item=>item.name==='Electronics Lab')!
+        expect(electronics.editable).toBe(false)
+        const {name,type,campusId,capacity,status,version} = electronics
+        const outside = await post('/resources/'+electronics.id,{name,type,campusId,capacity,status,version})
+        expect(outside.status()).toBe(403)
+      }
+    } finally {
+      await page.context().close()
+    }
+  }
+})
+
+function localTime(instant: Date) {
+  return new Date(instant.getTime() - instant.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
+
+async function approve(page: Page, title: string, stage: string, expected: string) {
+  await page.getByRole('link',{name:'Approval inbox',exact:true}).click()
+  await page.getByRole('button',{name:new RegExp(title)}).click()
+  await expect(page.getByRole('dialog')).toContainText(stage)
+  await page.getByRole('button',{name:'Record decision'}).click()
+  await expect(page.getByRole('status').getByText(expected,{exact:true})).toBeVisible()
+}
+
+test('CSE lab requires faculty then HOD approval and keeps student requests private', async ({browser,baseURL}) => {
+  process.loadEnvFile('../.env')
+  const student = await signIn(browser,baseURL!,'student-01','STUDENT')
+  const other = await signIn(browser,baseURL!,'student-02','STUDENT')
+  const faculty = await signIn(browser,baseURL!,'faculty-01','FACULTY')
+  const hod = await signIn(browser,baseURL!,'hod-cse','HOD')
+  const {page} = student
+  const title = 'CSE practical ' + randomUUID()
+  const lab = (await student.get<Resource[]>('/resources')).find(item=>item.name==='Robotics Lab')!
+  const templates = await student.get<Template[]>('/templates')
+  const required = templates.find(item=>item.id===lab.workspaceWorkflowId)!
+  expect(required.name).toBe('CSE lab booking')
+  expect(required.departmentId).toBe(lab.departmentId)
+  const start = new Date(Math.ceil(Date.now()/60000)*60000 + 7*86400000)
+  const end = new Date(start.getTime()+3600000)
+  const bypass = await student.post('/requests', {
+    workflowId:templates.find(t=>t.name==='Campus request')!.id, resourceId:lab.id,
+    title, purpose:'Check required review', startAt:start.toISOString(), endAt:end.toISOString(),
+  })
+  expect(bypass.status()).toBe(400)
+  expect((await bypass.json()).detail).toContain('required by this resource')
+  await page.getByRole('button',{name:'New request'}).click()
+  await page.getByLabel('Request title').fill(title)
+  await page.getByLabel('Resource Optional').selectOption(lab.id)
+  const workflow = page.getByLabel('Approval workflow')
+  await expect(workflow).toBeDisabled()
+  await expect(workflow).toHaveValue(required.id)
+  await page.getByLabel('Starts',{exact:true}).fill(localTime(start))
+  await page.getByLabel('Ends',{exact:true}).fill(localTime(end))
+  await page.getByLabel('Purpose',{exact:true}).fill('Department approval demonstration')
+  await page.getByRole('button',{name:'Submit for review'}).click()
+  const detail = page.getByRole('dialog',{name:title})
+  await expect(detail).toContainText('In review')
+  const task = (await faculty.get<Task[]>('/approvals')).find(t=>t.title===title)!
+  expect(task.stage).toBe('Faculty review')
+  expect((await hod.get<Task[]>('/approvals')).some(t=>t.title===title)).toBe(false)
+  const decision = {version:task.version, outcome:'APPROVE'}
+  expect((await hod.post('/approvals/'+task.id,decision)).status()).toBe(404)
+  expect((await student.post('/approvals/'+task.id,decision)).status()).toBe(404)
+  const foreign = await other.page.request.get(operations+'/requests/'+task.requestId, {headers:{'X-Institution-Id':tenant}})
+  expect(foreign.status()).toBe(404)
+  await approve(faculty.page,title,'Faculty review','In review')
+  await page.reload()
+  await expect(detail).toContainText('In review')
+  await approve(hod.page,title,'HOD review','Confirmed')
+  await page.reload()
+  await expect(detail).toContainText('Confirmed')
+  await expect(detail).toContainText('Meera Shah')
+  await expect(detail).toContainText('Ravi Iyer')
+  await page.getByRole('button',{name:'Cancel request'}).click()
+  await page.getByRole('button',{name:'Confirm cancellation'}).click()
+  await expect(detail).toContainText('Cancelled')
+})

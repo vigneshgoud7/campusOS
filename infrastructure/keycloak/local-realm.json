@@ -173,6 +173,175 @@
           "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\"}"
         }
       ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1101",
+      "username": "student-01",
+      "firstName": "Asha",
+      "lastName": "Rao",
+      "email": "student-01@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_STUDENT_01_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1102",
+      "username": "student-02",
+      "firstName": "Kabir",
+      "lastName": "Sen",
+      "email": "student-02@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_STUDENT_02_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1103",
+      "username": "faculty-01",
+      "firstName": "Meera",
+      "lastName": "Shah",
+      "email": "faculty-01@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_FACULTY_01_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1104",
+      "username": "hod-cse",
+      "firstName": "Ravi",
+      "lastName": "Iyer",
+      "email": "hod-cse@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_HOD_CSE_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1105",
+      "username": "club-organizer",
+      "firstName": "Neha",
+      "lastName": "Jain",
+      "email": "club-organizer@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_CLUB_ORGANIZER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1106",
+      "username": "resource-manager",
+      "firstName": "Arjun",
+      "lastName": "Das",
+      "email": "resource-manager@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_RESOURCE_MANAGER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1107",
+      "username": "dispatcher-01",
+      "firstName": "Diya",
+      "lastName": "Verma",
+      "email": "dispatcher-01@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_DISPATCHER_01_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1108",
+      "username": "technician-01",
+      "firstName": "Ishan",
+      "lastName": "Patel",
+      "email": "technician-01@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_TECHNICIAN_01_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1109",
+      "username": "auditor-01",
+      "firstName": "Sara",
+      "lastName": "Khan",
+      "email": "auditor-01@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_AUDITOR_01_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "0e36dc90-8cb0-4c38-8a12-0032464a1110",
+      "username": "campus-admin",
+      "firstName": "Kiran",
+      "lastName": "Roy",
+      "email": "campus-admin@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CAMPUSOS_DEMO_CAMPUS_ADMIN_PASSWORD}",
+          "temporary": false
+        },
+        {
+          "type": "otp",
+          "userLabel": "Campus admin test authenticator",
+          "secretData": "{\"value\": \"${CAMPUSOS_DEMO_CAMPUS_ADMIN_OTP}\"}",
+          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\"}"
+        }
+      ],
+      "realmRoles": [
+        "campusos-privileged"
+      ]
     }
   ]
 }

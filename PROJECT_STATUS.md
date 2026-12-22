@@ -2,6 +2,12 @@
 
 **Phases 1 through 7 approved. Phase 8 is ready for review.**
 
+## Phase 11 in progress — department demo and approvals
+
+The [Alder demo](README.md#try-the-cse-lab-approval) adds ten fictional accounts with scoped grants. The Robotics Lab and Computer Lab use a department workflow with separate faculty and HOD decisions. The resource policy selects the required workflow in the form and the API checks it under the resource lock. Existing bookings retain their original policy and workflow version.
+
+In a disposable Compose project, both department browser checks and the workspace regression passed in Edge. The checks covered all ten sign-ins, administration and audit access, resource management across departments, the required approval sequence, rejected attempts to select another workflow, request privacy and cancellation. Replaying fixtures preserved a revoked grant, a disabled membership, an existing allocation and a later policy edit. The department fixture configures the two lab policies through SQL. A general administrator editor for assigning staged workflows to resources remains future work.
+
 ## Phase 11 in progress — workspace navigation and overview
 
 The desktop sidebar remembers its collapsed state on this device. The mobile drawer restores keyboard focus when dismissed. The institution selector, search and notification inbox stay available in the top bar. The overview uses the existing profile and overview APIs to show personal submissions, eligible reviews, visible tickets, unread notifications and seven days of request activity. Reviewers with pending tasks see those first. The dashboard links to the existing forms, calendar and detail screens.

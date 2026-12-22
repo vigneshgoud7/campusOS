@@ -217,14 +217,18 @@ class WorkspaceWorkflow {
         if (resource != null) {
             db.sql("select id from resources where tenant_id=? and id=? for update")
                     .params(actor.tenant(), resource.id()).query(UUID.class).single();
-            record Policy(UUID id, boolean graphWorkflow) {}
+            record Policy(UUID id, boolean graphWorkflow, UUID workspaceWorkflowId) {}
             var policy = db.sql("""
-                    select id,jsonb_exists(rules,'workflowId') as graph_workflow
+                    select id,jsonb_exists(rules,'workflowId') as graph_workflow,
+                           (rules->>'workspaceWorkflowId')::uuid as workspace_workflow_id
                     from resource_policies where tenant_id=? and resource_id=? and effective_at<=clock_timestamp()
                     order by revision desc limit 1
                     """).params(actor.tenant(), resource.id()).query(Policy.class)
                     .optional().orElseThrow(() -> conflict("This resource has no active booking policy."));
             if (policy.graphWorkflow()) throw invalid("Submit this booking from Reservation policies to use its configured workflow.");
+            if (policy.workspaceWorkflowId() != null && !policy.workspaceWorkflowId().equals(edit.workflowId())) {
+                throw invalid("Use the approval workflow required by this resource.");
+            }
             db.sql("""
                     insert into reservations(tenant_id,request_id,resource_id,policy_id,requested_slot,state)
                     values (?,?,?,?,tstzrange(?,?,'[)'),'IN_REVIEW')

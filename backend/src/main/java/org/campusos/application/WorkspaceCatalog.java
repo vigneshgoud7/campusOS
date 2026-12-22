@@ -18,7 +18,11 @@ class WorkspaceCatalog {
     private static final Set<String> TYPES = Set.of("LAB", "ROOM", "HALL", "EQUIPMENT", "SPORTS");
     private static final Set<String> STATUSES = Set.of("ACTIVE", "INACTIVE", "RETIRED");
     private static final String RESOURCE_ROWS = """
-            select r.*,c.name as campus_name from resources r
+            select r.*,c.name as campus_name,
+                   (select (p.rules->>'workspaceWorkflowId')::uuid from resource_policies p
+                    where (p.tenant_id,p.resource_id)=(r.tenant_id,r.id) and p.effective_at<=now()
+                    order by p.revision desc limit 1) as workspace_workflow_id
+            from resources r
             join campuses c on (c.tenant_id,c.id)=(r.tenant_id,r.campus_id) where r.tenant_id=?
             """;
     private final JdbcClient db;
@@ -31,7 +35,7 @@ class WorkspaceCatalog {
 
     @Schema(name = "WorkspaceResource")
     record Resource(UUID id, String name, String type, String campusName, UUID campusId, UUID departmentId,
-                    UUID laboratoryId, long capacity, String status, long version, boolean editable) {}
+                    UUID laboratoryId, long capacity, String status, long version, boolean editable, UUID workspaceWorkflowId) {}
     @Schema(name = "WorkspaceResourceEdit")
     record ResourceEdit(String name, String type, UUID campusId, long capacity, String status, Long version) {}
     record ResourceScope(UUID id, UUID campusId, UUID departmentId, UUID laboratoryId, String status, long version) {
@@ -66,7 +70,7 @@ class WorkspaceCatalog {
                 rs.getString("status"), rs.getLong("version"));
         return new Resource(item.id(), rs.getString("name"), rs.getString("type"), rs.getString("campus_name"),
                 item.campusId(), item.departmentId(), item.laboratoryId(), rs.getLong("capacity"), item.status(),
-                item.version(), item.editable(actor));
+                item.version(), item.editable(actor), rs.getObject("workspace_workflow_id", UUID.class));
     }
 
     private boolean visible(Resource item) {

@@ -86,12 +86,16 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
   const chosen=resources.data?.find(resource=>resource.id===resourceId)
   const action=useCommand()
   const attempt=useRef<{body:string;key:string} | undefined>(undefined)
-  const available=templates.data?.filter(t=>!chosen || !t.departmentId || chosen.departmentId===t.departmentId) ?? []
+  const requiredWorkflow = chosen?.workspaceWorkflowId
+  const available = templates.data?.filter(template =>
+    (!requiredWorkflow || template.id === requiredWorkflow) &&
+    (!chosen || !template.departmentId || chosen.departmentId === template.departmentId)
+  ) ?? []
   function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data=new FormData(event.currentTarget)
     void action.run(async()=>{
-      const body={workflowId:value(data,'workflow'),title:value(data,'title'),purpose:value(data,'purpose'),
+      const body={workflowId:requiredWorkflow || value(data,'workflow'),title:value(data,'title'),purpose:value(data,'purpose'),
         resourceId:resourceId || undefined,startAt:resourceId?dateValue(data.get('start')):undefined,endAt:resourceId?dateValue(data.get('end')):undefined}
       if (body.startAt && body.endAt && new Date(body.endAt)<=new Date(body.startAt)) throw new Error('The end time must follow the start time.')
       const serialized=JSON.stringify(body)
@@ -105,7 +109,13 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
       <form className="form" onSubmit={submit}>
         <label>Request title<input name="title" required maxLength={160} placeholder="e.g. Robotics lab practice" autoFocus/></label>
         <label>Resource <small>Optional</small><select value={resourceId} onChange={e=>{setResourceId(e.target.value);setSelected('')}}><option value="">No resource needed</option>{resources.data?.filter(item=>item.status==='ACTIVE').map(item=><option value={item.id} key={item.id}>{item.name} · {item.campusName}</option>)}</select></label>
-        <label>Approval workflow<select name="workflow" required value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Choose a workflow</option>{available.map(template=><option key={template.id} value={template.id}>{template.name} · v{template.number}</option>)}</select></label>
+        <label>Approval workflow
+          <select name="workflow" required disabled={!!requiredWorkflow} value={requiredWorkflow || selected}
+            onChange={e=>setSelected(e.target.value)}>
+            <option value="">Choose a workflow</option>
+            {available.map(template=><option key={template.id} value={template.id}>{template.name} · v{template.number}</option>)}
+          </select>
+        </label>
         {!available.length && <p className="inline-info"><Icon name="info"/> No published workflow matches this resource.</p>}
         {resourceId && <><div className="input-grid"><label>Starts<input type="datetime-local" name="start" required/></label><label>Ends<input type="datetime-local" name="end" required/></label></div><p className="field-hint">Time zone {Intl.DateTimeFormat().resolvedOptions().timeZone}</p></>}
         <label>Purpose<textarea name="purpose" required maxLength={2000} rows={4} placeholder="Describe what you need and why."/></label>

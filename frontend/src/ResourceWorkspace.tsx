@@ -4,7 +4,10 @@ import type { components } from './api/schema'
 type Model = components['schemas']
 type Rules = Model['Rules']
 const value = (form:FormData,key:string)=>String(form.get(key) ?? '').trim()
-const policy = (resource?:Model['Resource']):Rules|undefined => resource?.policy ? JSON.parse(resource.policy) : undefined
+function policy(resource?: Model['Resource']): Rules | undefined {
+  const rules = resource?.policy && JSON.parse(resource.policy)
+  return rules?.workflowId ? rules : undefined
+}
 const instant = (form:FormData,key:string) => {
   const source=value(form,key)
   if (!/T.*(Z|[+-]\d\d:\d\d)$/i.test(source)) throw new Error('Include a UTC offset or Z in each date and time.')

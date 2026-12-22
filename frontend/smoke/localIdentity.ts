@@ -12,11 +12,17 @@ export function sql(statement:string) {
 }
 
 export async function signIn(page:Page,tenant:string,admin:boolean) {
+  return signInAs(page, tenant, admin ? 'local-admin' : 'local-probe',
+    admin ? process.env.CAMPUSOS_ADMIN_PASSWORD! : process.env.CAMPUSOS_SMOKE_PASSWORD!,
+    admin ? process.env.CAMPUSOS_ADMIN_OTP : undefined)
+}
+
+export async function signInAs(page: Page, tenant: string, username: string, password: string, otpSecret?: string) {
   await page.goto('/api/login/start/keycloak')
-  await page.locator('#username').fill(admin?'local-admin':'local-probe')
-  await page.locator('#password').fill((admin?process.env.CAMPUSOS_ADMIN_PASSWORD:process.env.CAMPUSOS_SMOKE_PASSWORD)!)
+  await page.locator('#username').fill(username)
+  await page.locator('#password').fill(password)
   await page.locator('#kc-login').click()
-  if(admin) {
+  if(otpSecret) {
     const before=await page.request.get('/api/v1/environment')
     const time=Date.parse(before.headers().date)
     // Each admin scenario uses the same development authenticator. Wait for a new code.
@@ -24,7 +30,7 @@ export async function signIn(page:Page,tenant:string,admin:boolean) {
     const clock=await page.request.get('/api/v1/environment')
     const counter=Buffer.alloc(8)
     counter.writeBigInt64BE(BigInt(Math.floor(Date.parse(clock.headers().date)/30000)))
-    const digest=createHmac('sha1',process.env.CAMPUSOS_ADMIN_OTP!).update(counter).digest()
+    const digest=createHmac('sha1',otpSecret).update(counter).digest()
     const token=(digest.readUInt32BE(digest[19]&15)&0x7fffffff)%1000000
     await page.locator('#otp').fill(token.toString().padStart(6,'0'))
     await page.locator('#kc-login').click()

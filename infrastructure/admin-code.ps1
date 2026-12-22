@@ -1,8 +1,10 @@
 # Local demo only. Both factors are generated on this development machine.
+param([ValidateSet('local-admin', 'campus-admin')][string]$User = 'local-admin')
+$prefix = if ($User -eq 'campus-admin') { 'CAMPUSOS_DEMO_CAMPUS_ADMIN_OTP=' } else { 'CAMPUSOS_ADMIN_OTP=' }
 $settings = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) '.env')
-$entry = $settings | Where-Object { $_.StartsWith('CAMPUSOS_ADMIN_OTP=') }
+$entry = $settings | Where-Object { $_.StartsWith($prefix) }
 if (!$entry) { throw 'Run init-local.ps1 first.' }
-$key = [Text.Encoding]::UTF8.GetBytes($entry.Substring('CAMPUSOS_ADMIN_OTP='.Length))
+$key = [Text.Encoding]::UTF8.GetBytes($entry.Substring($prefix.Length))
 $counter = [long][Math]::Floor([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 30)
 $bytes = [BitConverter]::GetBytes([Net.IPAddress]::HostToNetworkOrder($counter))
 $mac = [Security.Cryptography.HMACSHA1]::new($key)
