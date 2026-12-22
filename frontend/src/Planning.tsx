@@ -37,7 +37,9 @@ export function RequestTable({items,open}:{items:RequestItem[];open:(id:string)=
 
 export function Requests({api,id,navigate}:{api:WorkspaceApi;id?:string;navigate:Navigate}) {
   const [query,setQuery]=useState('')
+  const [status,setStatus]=useState('')
   const list=useRemote<RequestItem[]>(api,'/requests?q='+encodeURIComponent(query))
+  const shown=list.data?.filter(row=>!status||row.state===status)
   const focus=id && id!=='new' && !id.startsWith('new-') ? id : null
   const detail=useRemote<RequestDetail>(api,focus ? '/requests/'+focus : null)
   const [confirm,setConfirm]=useState(false)
@@ -45,13 +47,16 @@ export function Requests({api,id,navigate}:{api:WorkspaceApi;id?:string;navigate
   const action=useCommand()
   const item=detail.data?.request
   return <>
-    <PageTitle title="My requests" action={<>
+    <PageTitle title="My requests" description="Open a request to see decisions, respond to a reviewer or cancel a booking." action={<>
       <a className="button secondary" href="#/graph-workflows">Graph workflows</a>
       <button className="button primary" onClick={()=>navigate('requests','new')}><Icon name="plus" size={17}/> New request</button>
     </>}/>
-    <Panel title="Request history" action={<SearchField value={query} onChange={setQuery} label="Filter requests"/>}>
-      <Content remote={list}>{list.data?.length ? <RequestTable items={list.data} open={request=>navigate('requests',request)}/> :
-        <Empty icon="requests" title={query?'No matching requests':'No requests yet'} description={query?'Try a different search.':'Submitted requests and their decisions will appear here.'}/>}</Content>
+    <Panel title="Request history" action={<div className="toolbar"><SearchField value={query} onChange={setQuery} label="Filter requests"/>
+      <select aria-label="Request status" value={status} onChange={e=>setStatus(e.target.value)}>
+        <option value="">All statuses</option>{[...new Set([status,...(list.data??[]).map(r=>r.state)])].filter(Boolean).sort().map(state=><option key={state} value={state}>{words(state)}</option>)}
+      </select></div>}>
+      <Content remote={list}>{shown?.length ? <RequestTable items={shown} open={request=>navigate('requests',request)}/> :
+        <Empty icon="requests" title={query||status?'No matching requests':'No requests yet'} description={query||status?'Clear the status or try a different search.':'Submitted requests and their decisions will appear here.'}/>}</Content>
     </Panel>
     {(id==='new' || id?.startsWith('new-')) && <RequestForm api={api} preset={id==='new'?undefined:id.slice(4)} close={()=>navigate('requests')} submitted={outcome=>{list.reload();navigate('requests',outcome.id)}}/>}
     {focus && <Dialog title={item?.title ?? 'Request details'} onClose={()=>{setConfirm(false);setClarify(false);navigate('requests')}} wide>
@@ -91,6 +96,7 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
     (requiredWorkflow ? template.id === requiredWorkflow : !template.bookingOnly) &&
     (!chosen || !template.departmentId || chosen.departmentId === template.departmentId)
   ) ?? []
+  const workflow=available.find(t=>t.id===(requiredWorkflow || selected))
   function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data=new FormData(event.currentTarget)
@@ -109,6 +115,7 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
       <form className="form" onSubmit={submit}>
         <label>Request title<input name="title" required maxLength={160} placeholder="e.g. Robotics lab practice" autoFocus/></label>
         <label>Resource <small>Optional</small><select value={resourceId} onChange={e=>{setResourceId(e.target.value);setSelected('')}}><option value="">No resource needed</option>{resources.data?.filter(item=>item.status==='ACTIVE').map(item=><option value={item.id} key={item.id}>{item.name} · {item.campusName}</option>)}</select></label>
+        {chosen && <p className="field-hint">{chosen.campusName} · {words(chosen.type)} · Capacity {chosen.capacity}</p>}
         <label>Approval workflow
           <select name="workflow" required disabled={!!requiredWorkflow} value={requiredWorkflow || selected}
             onChange={e=>setSelected(e.target.value)}>
@@ -116,6 +123,10 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
             {available.map(template=><option key={template.id} value={template.id}>{template.name} · v{template.number}</option>)}
           </select>
         </label>
+        {!!workflow?.reviewSteps?.length && <div className="review-path">
+          <strong>{requiredWorkflow?'Automatic review order':'Review order'}</strong>
+          <ol>{workflow.reviewSteps.map((step,index)=><li key={index}>{index+1}. {step}</li>)}</ol>
+        </div>}
         {!available.length && <p className="inline-info"><Icon name="info"/> No published workflow matches this resource.</p>}
         {resourceId && <><div className="input-grid"><label>Starts<input type="datetime-local" name="start" required/></label><label>Ends<input type="datetime-local" name="end" required/></label></div><p className="field-hint">Time zone {Intl.DateTimeFormat().resolvedOptions().timeZone}</p></>}
         <label>Purpose<textarea name="purpose" required maxLength={2000} rows={4} placeholder="Describe what you need and why."/></label>
@@ -127,7 +138,9 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
 }
 
 export function Approvals({api,navigate,id}:{api:WorkspaceApi;navigate:Navigate;id?:string}) {
+  const [query,setQuery]=useState('')
   const list=useRemote<Task[]>(api,'/approvals')
+  const shown=list.data?.filter(row=>[row.title,row.requesterName,row.resourceName,row.stage].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const task=list.data?.find(row=>row.id===id)
   const [outcome,setOutcome]=useState('APPROVE')
   const [result,setResult]=useState<Outcome>()
@@ -146,9 +159,9 @@ export function Approvals({api,navigate,id}:{api:WorkspaceApi;navigate:Navigate;
   return <>
     <PageTitle title="Approval inbox" action={<a className="button secondary" href="#/graph-workflows">Graph workflows</a>}/>
     {result && <p className="inline-info" role="status"><Icon name={result.state==='ALLOCATION_CONFLICT'?'info':'check'}/>{result.state==='ALLOCATION_CONFLICT'?'Decision recorded. The requested slot could not be allocated.':'Decision recorded.'}<Badge state={result.state}/></p>}
-    <Panel title="Assigned reviews" subtitle={list.data ? list.data.length+' awaiting your decision' : undefined}>
-      <Content remote={list}>{list.data?.length ? <div className="record-list">{list.data.map(row=><button className="record-row" key={row.id} onClick={()=>{setOutcome('APPROVE');navigate('approvals',row.id)}}><span className="row-icon accent"><Icon name="approvals" size={18}/></span><span><strong>{row.title}</strong><small>{row.stage}{row.resourceName?' · '+row.resourceName:''}</small></span><Badge state="PENDING"/><Icon name="chevronRight" size={18}/></button>)}</div> :
-      <Empty icon="approvals" title="You’re all caught up" description="Requests assigned to you will appear here."/>}</Content>
+    <Panel title="Assigned reviews" action={<SearchField value={query} onChange={setQuery} label="Search reviews"/>} subtitle={list.data ? list.data.length+' awaiting your decision' : undefined}>
+      <Content remote={list}>{shown?.length ? <div className="record-list">{shown.map(row=><button className="record-row" key={row.id} onClick={()=>{setOutcome('APPROVE');navigate('approvals',row.id)}}><span className="row-icon accent"><Icon name="approvals" size={18}/></span><span><strong>{row.title}</strong><small>{[row.requesterName,row.stage,row.resourceName,row.startAt && date(row.startAt)].filter(Boolean).join(' · ')}</small></span><Badge state="PENDING"/><Icon name="chevronRight" size={18}/></button>)}</div> :
+      query ? <Empty title="No matching reviews" description="Search by requester, title, stage or resource."/> : <Empty icon="approvals" title="You’re all caught up" description="Requests assigned to you will appear here."/>}</Content>
     </Panel>
     {id && <Dialog title={task?.title ?? 'Assigned review'} onClose={()=>navigate('approvals')} wide>
       {task ? <form className="form" onSubmit={event=>decide(event,task)}>
@@ -157,6 +170,7 @@ export function Approvals({api,navigate,id}:{api:WorkspaceApi;navigate:Navigate;
         {task.startAt && task.endAt && <p className="inline-info">{date(task.startAt)} – {date(task.endAt)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}
         <p className="body-copy">{task.purpose}</p>
         <label>Decision<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="APPROVE">Approve</option><option value="RETURN">Return for clarification</option><option value="REJECT">Reject</option></select></label>
+        <p className="field-hint">{outcome==='RETURN'?'Explain what to change. The requester can revise and resubmit.':outcome==='REJECT'?'Explain why this request cannot go ahead. Rejection ends this review.':'Approval sends the request to its next stage or checks the final allocation.'}</p>
         <label>Reason shared with requester<textarea name="reason" required={outcome!=='APPROVE'} rows={4} maxLength={1500}/></label>
         {action.error && <ErrorState message={action.error}/>}
         <div className="form-actions"><button className="button secondary" type="button" onClick={()=>navigate('approvals')}>Back</button><button className="button primary" disabled={action.busy}>{action.busy?'Recording…':'Record decision'}</button></div>

@@ -18,7 +18,8 @@ class WorkspaceActivity {
         this.db = db;
     }
 
-    record Profile(String displayName, String theme, List<String> roles, List<String> views) {}
+    record Profile(String displayName, String theme, List<String> roles, List<String> views,
+                   UUID memberId, List<UUID> resourceCreationCampuses) {}
     record Preferences(String theme) {}
     record Notice(UUID id, String summary, boolean read, long sequence) {}
     record Inbox(List<Notice> items, long unread) {}
@@ -38,8 +39,12 @@ class WorkspaceActivity {
             views.add("audit");
         }
         if (actor.institutionAdmin() || actor.has("CAMPUS_ADMIN")) views.add("administration");
+        List<UUID> creation = actor.has("INSTITUTION_ADMIN","CAMPUS_ADMIN","RESOURCE_MANAGER")
+                ? db.sql("select id from campuses where tenant_id=?").param(actor.tenant()).query(UUID.class).list()
+                    .stream().filter(id -> actor.managesResource(id,null,null)).toList()
+                : List.of();
         return new Profile((String) row.get("display_name"), (String) row.get("workspace_theme"),
-                actor.grants().stream().map(WorkspaceAccess.Grant::roleCode).distinct().sorted().toList(), views);
+                actor.grants().stream().map(WorkspaceAccess.Grant::roleCode).distinct().sorted().toList(), views, actor.member(), creation);
     }
 
     Profile settings(WorkspaceAccess actor, Preferences edit) {

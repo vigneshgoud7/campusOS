@@ -2,11 +2,15 @@
 
 **Phases 1 through 7 approved. Phase 8 is ready for review.**
 
+## Phase 11.4 — college-defined academic structure
+
+V13 adds three tenant-isolated tables for department settings, academic units and current enrolments. The [academic setup guide](README.md#configure-your-own-college) describes the administrator workflow. Campus administrators manage the programme, branch, batch, section and student assignments within their scope. Institution administrators can designate a department head and configure role-specific staged booking policies. Review assignment checks current grants and excludes the requester. Changes apply to new tasks. Automatic reassignment of pending tasks and cross-department approval chains remain future work.
+
 ## Phase 11 in progress — department demo and approvals
 
 The [Alder demo](README.md#try-the-cse-lab-approval) adds ten fictional accounts with scoped grants. The Robotics Lab and Computer Lab use a department workflow with separate faculty and HOD decisions. The resource policy selects the required workflow in the form and the API checks it under the resource lock. Existing bookings retain their original policy and workflow version.
 
-In a disposable Compose project, both department browser checks and the workspace regression passed in Edge. The checks covered all ten sign-ins, administration and audit access, resource management across departments, the required approval sequence, rejected attempts to select another workflow, request privacy and cancellation. Replaying fixtures preserved a revoked grant, a disabled membership, an existing allocation and a later policy edit. The department fixture configures the two lab policies through SQL. A general administrator editor for assigning staged workflows to resources remains future work.
+In a disposable Compose project, both department browser checks and the workspace regression passed in Edge. The checks covered all ten sign-ins, administration and audit access, resource management across departments, the required approval sequence, rejected attempts to select another workflow, request privacy and cancellation. Replaying fixtures preserved a revoked grant, a disabled membership, an existing allocation and a later policy edit. The department fixture configures the two lab policies through SQL. The Academics tab now supports changing staged booking routes without editing these fixtures.
 
 ## Phase 11 in progress — workspace navigation and overview
 

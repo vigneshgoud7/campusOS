@@ -42,7 +42,7 @@ class DatabaseSchemaTest {
             admin.commit();
         }
         flyway = config.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(10);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
@@ -241,14 +241,14 @@ class DatabaseSchemaTest {
             assertThat(value(db, """
                     select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
                     where n.nspname=current_schema() and c.relkind='r' and c.relname <> 'flyway_schema_history'
-                    """)).isEqualTo("39");
+                    """)).isEqualTo("42");
             assertThat(value(db, """
                     select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
                     where n.nspname=current_schema() and c.relrowsecurity and c.relforcerowsecurity
                       and c.relowner <> current_user::regrole and exists
                       (select from pg_policy p where p.polrelid=c.oid and p.polqual is not null
                        and (c.relname='institutions' or p.polwithcheck is not null))
-                    """)).isEqualTo("33");
+                    """)).isEqualTo("36");
             assertThat(value(db, "select rolsuper or rolbypassrls from pg_roles where rolname=current_user")).isEqualTo("f");
             assertThat(value(db, "select count(*) from institutions")).isEqualTo("0");
             expectFailure(db, "42501", "select count(*) from users");
@@ -256,12 +256,21 @@ class DatabaseSchemaTest {
             expectFailure(db, "42501", "select count(*) from flyway_schema_history");
             context(db, birchInstitution);
             UUID birchCampus = campus(db, birchInstitution);
+            UUID birchDept = id(db,"insert into departments(tenant_id,campus_id,name) values (?,?,'Design') returning id",
+                    birchInstitution,birchCampus);
+            UUID programme = id(db,"insert into academic_units(tenant_id,department_id,kind,name) values (?,?,'PROGRAMME','Arts') returning id",
+                    birchInstitution,birchDept);
+            expectFailure(db,"23503","insert into academic_units(tenant_id,department_id,kind,name,parent_id) values (?,?,'SECTION','A',?) returning id",
+                    birchInstitution,birchDept,programme);
             db.commit();
             assertThat(value(db, "select count(*) from campuses")).isEqualTo("0");
             expectFailure(db, "42501", "insert into campuses(tenant_id,name,iana_zone) values (?,'Hidden','UTC') returning id", birchInstitution);
             context(db, alderInstitution);
             assertThat(value(db, "select slug from institutions")).isEqualTo("alder");
             assertThat(value(db, "select count(*) from campuses where id=?", birchCampus)).isEqualTo("0");
+            assertThat(value(db,"select count(*) from academic_units where id=?",programme)).isEqualTo("0");
+            expectFailure(db,"23503","insert into academic_departments(tenant_id,department_id,code) values (?,?,'ART') returning department_id",
+                    alderInstitution,birchDept);
             assertThat(value(db, """
                     with changed as (update campuses set name='Moved' where id=? returning id)
                     select count(*) from changed
@@ -565,7 +574,9 @@ class DatabaseSchemaTest {
             assertThat(roles.technicians(tenant, campusNorth, lab)).extracting(org.campusos.authorization.ScopedRoles.Technician::id)
                     .containsExactly(techNorth);
 
-            var start = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusHours(2);
+            // Keep all three hourly slots inside one campus day even when verification runs near midnight.
+            var zone = java.time.ZoneId.of(value(db, "select iana_zone from campuses where id=?", campusNorth));
+            var start = java.time.LocalDate.now(zone).plusDays(1).atTime(9,0).atZone(zone).toOffsetDateTime();
             var slot = new org.campusos.reservation.ReservationDesk.Slot(resource, start, start.plusHours(1));
             var existingBooking = wf.submit(tenant, reporter, new org.campusos.workflow.WorkflowDesk.Submission(
                     def, null, null, "Existing booking", null, "maint-b1", 0L, slot), (r, s, d, c, req, cand) -> techNorth);

@@ -122,7 +122,7 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
     case 'requests': content=<Requests api={api} navigate={navigate} id={id}/>; break
     case 'approvals': content=<Approvals api={api} navigate={navigate} id={id}/>; break
     case 'resources': content=<Resources api={api} navigate={navigate} id={id} campuses={campuses} profile={profile}/>; break
-    case 'maintenance': content=<Maintenance api={api} navigate={navigate} id={id} campuses={campuses}/>; break
+    case 'maintenance': content=<Maintenance profile={profile} api={api} navigate={navigate} id={id} campuses={campuses}/>; break
     case 'analytics': content=<AnalyticsPage api={api}/>; break
     case 'audit': content=<Audit api={api}/>; break
     case 'workflows': content=<Workflows api={api} navigate={navigate} id={id}/>; break
@@ -131,7 +131,7 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
     case 'maintenance-outages': content=<DomainPage parent="maintenance"><MaintenanceWorkspace tenant={tenant} csrf={csrf} campuses={campuses}/></DomainPage>; break
     case 'notifications': content=<Notifications api={api} onRead={notifications.reload}/>; break
     case 'settings': content=<Settings profile={profile} theme={theme} setTheme={updateTheme} institution={institution} signOut={<SignOut csrf={csrf}/>}/>; break
-    case 'administration': content=<><PageTitle title="Administration" description="Manage organization units, memberships, and scoped role grants."/><section className="panel admin-panel"><Administration tenant={tenant} csrf={csrf} initiallyOpen/></section></>; break
+    case 'administration': content=<><PageTitle title="Administration" description="Manage departments, academic programmes, members and permissions."/><section className="panel admin-panel"><Administration key={id} initialTab={id==='academics'?'Academics':id==='grants'?'Role grants':'Organization'} tenant={tenant} csrf={csrf} initiallyOpen/></section></>; break
     default:content=<Overview api={api} profile={profile} campuses={campuses} navigate={navigate}/>
   }
   const unread=notifications.data?.unread??0

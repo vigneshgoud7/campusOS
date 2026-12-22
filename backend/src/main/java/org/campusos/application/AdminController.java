@@ -33,8 +33,10 @@ class AdminController {
     private final OrganizationDirectory units;
     private final MemberDirectory members;
     private final AdminAudit audit;
+    private final Academics academics;
     AdminController(TransactionTemplate transactions,JdbcClient db,InstitutionAccess identity,ScopedRoles roles,
-                    OrganizationDirectory units,MemberDirectory members,AdminAudit audit) {
+                    OrganizationDirectory units,MemberDirectory members,AdminAudit audit, Academics academics) {
+        this.academics=academics;
         this.transactions=transactions; this.db=db; this.identity=identity; this.roles=roles;
         this.units=units; this.members=members; this.audit=audit;
     }
@@ -123,6 +125,56 @@ class AdminController {
             if (!java.util.Objects.equals(target.homeCampusId(), scope)) a.requireScope(null);
             roles.revoke(a,grant,scope);
             audit.record(tenant,a.member(),"GRANT_REVOKED","ROLE_GRANT",id,grant);
+            return id;
+        });
+    }
+
+    @GetMapping("/academics/{department}")
+    Academics.AcademicPlan academicPlan(@AuthenticationPrincipal OidcUser user, HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID department) {
+        return authorized(user,session,tenant,false,a -> academics.read(a,department));
+    }
+
+    @PostMapping("/academics/{department}/settings")
+    UUID configureAcademic(@AuthenticationPrincipal OidcUser user, HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID department,
+            @RequestBody Academics.DepartmentSettings edit) {
+        return authorized(user,session,tenant,true,a -> {
+            UUID id = academics.configure(a,department,edit);
+            audit.record(tenant,a.member(),"ACADEMIC_SETTINGS_UPDATED","DEPARTMENT",id,Map.of("department",department,"edit",edit));
+            return id;
+        });
+    }
+
+    @PostMapping("/academics/{department}/units")
+    UUID saveAcademic(@AuthenticationPrincipal OidcUser user, HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID department,
+            @RequestBody Academics.AcademicUnit edit) {
+        return authorized(user,session,tenant,true,a -> {
+            UUID id = academics.save(a,department,edit);
+            audit.record(tenant,a.member(),"ACADEMIC_UNITS_UPDATED","ACADEMIC_UNIT",id,Map.of("department",department,"edit",edit));
+            return id;
+        });
+    }
+
+    @PostMapping("/academics/{department}/enrolments")
+    UUID enrolAcademic(@AuthenticationPrincipal OidcUser user, HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID department,
+            @RequestBody Academics.Enrolment edit) {
+        return authorized(user,session,tenant,true,a -> {
+            UUID id = academics.enrol(a,department,edit);
+            audit.record(tenant,a.member(),"ACADEMIC_ENROLMENTS_UPDATED","MEMBERSHIP",id,Map.of("department",department,"edit",edit));
+            return id;
+        });
+    }
+
+    @PostMapping("/academics/{department}/routes")
+    UUID routeAcademic(@AuthenticationPrincipal OidcUser user, HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant, @PathVariable UUID department,
+            @RequestBody Academics.AcademicRoute edit) {
+        return authorized(user,session,tenant,true,a -> {
+            UUID id = academics.route(a,department,edit);
+            audit.record(tenant,a.member(),"ACADEMIC_ROUTES_UPDATED","RESOURCE",id,Map.of("department",department,"edit",edit));
             return id;
         });
     }

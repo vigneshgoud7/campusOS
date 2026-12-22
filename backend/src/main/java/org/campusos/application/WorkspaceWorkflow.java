@@ -40,7 +40,7 @@ class WorkspaceWorkflow {
     record Definition(UUID id, String name, UUID departmentId, long version, Long published, List<Stage> stages) {}
     record WorkflowEdit(String name, UUID departmentId, Long version, List<Stage> stages) {}
     record Publish(long version) {}
-    record Template(UUID id, String name, UUID departmentId, long number, boolean bookingOnly) {}
+    record Template(UUID id, String name, UUID departmentId, long number, boolean bookingOnly, List<String> reviewSteps) {}
     @Schema(name = "WorkspaceSubmission")
     record Submission(UUID workflowId, String title, String purpose, UUID resourceId, OffsetDateTime startAt, OffsetDateTime endAt) {}
     record Snapshot(String title, String purpose) {}
@@ -138,12 +138,16 @@ class WorkspaceWorkflow {
 
     List<Template> templates(WorkspaceAccess actor) {
         return db.sql("""
-                select d.id,d.name,d.department_id,max(v.number) as number,
+                select d.id,d.name,d.department_id,v.number,v.graph::text as graph,
                 """ + BOOKING_ONLY + """
                 from workflow_definitions d
-                join workflow_versions v on (v.tenant_id,v.definition_id)=(d.tenant_id,d.id)
-                where d.tenant_id=? and jsonb_exists(v.graph,'stages') group by d.id order by d.name,d.id limit 100
-                """).param(actor.tenant()).query(Template.class).list();
+                join lateral (select number,graph from workflow_versions
+                    where tenant_id=d.tenant_id and definition_id=d.id and jsonb_exists(graph,'stages')
+                    order by number desc limit 1) v on true
+                where d.tenant_id=? order by d.name,d.id limit 100
+                """).param(actor.tenant()).query((rs,n) -> new Template(rs.getObject("id",UUID.class),rs.getString("name"),
+                        rs.getObject("department_id",UUID.class),rs.getLong("number"),rs.getBoolean("booking_only"),
+                        stages(rs.getString("graph")).stream().map(Stage::label).toList())).list();
     }
 
     private UUID departmentCampus(WorkspaceAccess actor, UUID departmentId) {
@@ -172,7 +176,21 @@ class WorkspaceWorkflow {
     private UUID reviewer(WorkspaceAccess actor, Scope scope, UUID requester, Stage stage) {
         UUID id = scope.id(stage.scope());
         if (id == null && !stage.scope().equals("INSTITUTION")) throw conflict("Review stage requires a matching " + stage.scope().toLowerCase() + " scope.");
-        var reviewer = roles.reviewer(actor.tenant(), requester, stage.role(), stage.scope(), id, null);
+        UUID candidate = null;
+        if (stage.scope().equals("DEPARTMENT")) {
+            if (stage.role().equals("HOD")) {
+                candidate = db.sql("""
+                        select hod_id from academic_departments where tenant_id=? and department_id=? and hod_id is not null
+                        """).params(actor.tenant(),id).query(UUID.class).optional().orElse(null);
+            } else if (stage.role().equals("FACULTY")) {
+                candidate = db.sql("""
+                        select s.advisor_id from academic_enrolments e join academic_units s
+                            on (s.tenant_id,s.department_id,s.id)=(e.tenant_id,e.department_id,e.section_id)
+                        where e.tenant_id=? and e.department_id=? and e.student_id=? and s.advisor_id is not null
+                        """).params(actor.tenant(),id,requester).query(UUID.class).optional().orElse(null);
+            }
+        }
+        var reviewer = roles.reviewer(actor.tenant(), requester, stage.role(), stage.scope(), id, candidate);
         if (reviewer == null) throw conflict("No eligible reviewer for “" + stage.label() + "”. Ask an institution administrator to staff this workflow.");
         return reviewer;
     }
@@ -206,6 +224,10 @@ class WorkspaceWorkflow {
                 where v.tenant_id=? and v.definition_id=? and jsonb_exists(v.graph,'stages')
                 order by v.number desc limit 1
                 """).params(actor.tenant(), edit.workflowId()).query(Publication.class).optional().orElseThrow(WorkspaceAccess::notFound);
+        if (edit.resourceId()!=null) {
+            db.sql("select id from resources where tenant_id=? and id=? for update")
+                    .params(actor.tenant(),edit.resourceId()).query(UUID.class).optional().orElseThrow(WorkspaceAccess::notFound);
+        }
         var resource = edit.resourceId() == null ? null : catalog.resource(actor, edit.resourceId());
         if (resource == null && publication.bookingOnly()) throw invalid("Choose a resource for this booking workflow.");
         if (resource == null && (edit.startAt() != null || edit.endAt() != null)) throw invalid("Choose a resource before setting an interval.");
@@ -213,6 +235,11 @@ class WorkspaceWorkflow {
                 || edit.startAt().isBefore(OffsetDateTime.now()) || !edit.endAt().isAfter(edit.startAt())
                 || edit.endAt().isAfter(edit.startAt().plusDays(1)))) throw invalid("Choose a future interval of up to 24 hours for an active resource.");
         var scope = scope(actor, publication.departmentId(), resource);
+        if (scope.department()!=null && db.sql("""
+                select exists(select from academic_departments where tenant_id=? and department_id=? and not active)
+                """).params(actor.tenant(),scope.department()).query(Boolean.class).single()) {
+            throw conflict("This department is closed to new requests.");
+        }
         var stages = stages(publication.graph());
         if (stages == null || stages.isEmpty()) throw conflict("This workflow has no configured review stages.");
         UUID request = db.sql("""
@@ -225,8 +252,6 @@ class WorkspaceWorkflow {
                 insert into workflow_instances(tenant_id,request_id,state) values (?,?,'RUNNING') returning id
                 """).params(actor.tenant(), request).query(UUID.class).single();
         if (resource != null) {
-            db.sql("select id from resources where tenant_id=? and id=? for update")
-                    .params(actor.tenant(), resource.id()).query(UUID.class).single();
             record Policy(UUID id, boolean graphWorkflow, UUID defaultRoute, UUID facultyRoute, UUID hodRoute, UUID adminRoute) {}
             var policy = db.sql("""
                     select id,jsonb_exists(rules,'workflowId') as graph_workflow,

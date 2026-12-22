@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type Theme = 'SYSTEM' | 'LIGHT' | 'DARK'
 export type View = 'overview' | 'calendar' | 'requests' | 'approvals' | 'maintenance' | 'resources' | 'analytics' | 'audit' | 'workflows' | 'notifications' | 'settings' | 'administration' | 'graph-workflows' | 'resource-policies' | 'maintenance-outages'
-export type Profile = {displayName: string; theme: Theme; roles: string[]; views: View[]}
+export type Profile = {memberId:string; resourceCreationCampuses:string[]; displayName: string; theme: Theme; roles: string[]; views: View[]}
 export type Campus = {id: string; name: string}
 export type Day = {day: string; count: number}
 export type Event = {id: string; action: string; targetKind: string; targetId: string; label: string; actorName?: string; occurredAt: string}
@@ -22,7 +22,7 @@ export type Resource = {
 export type CalendarEntry = {id: string; resourceId: string; resourceName: string; startAt: string; endAt?: string; state: 'CONFIRMED' | 'CLOSED'}
 export type Ticket = {
   id: string; campusId: string; campusName: string; resourceId?: string; resourceName?: string; location?: string;
-  category: string; description: string; priority: string; state: string; assigneeName?: string; dueAt?: string;
+  category: string; description: string; priority: string; state: string; assigneeId?:string; reporterId:string; assigneeName?: string; dueAt?: string;
   version: number; transitions: string[]
 }
 export type TicketEvent = {fromState?: string; toState: string; notes?: string; occurredAt: string}
@@ -36,7 +36,7 @@ export type Overview = {
 export type Outcome = {id: string; state: string}
 export type Stage = {label: string; role: string; scope: string}
 export type Definition = {id:string; name:string; departmentId?:string; version:number; published?:number; stages:Stage[]}
-export type Template = {id:string; name:string; departmentId?:string; number:number; bookingOnly:boolean}
+export type Template = {id:string; name:string; departmentId?:string; number:number; bookingOnly:boolean; reviewSteps:string[]}
 export type Department = {id:string; name:string; campusName:string}
 
 export class ApiError extends Error {

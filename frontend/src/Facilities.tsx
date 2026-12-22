@@ -10,25 +10,32 @@ export function Resources({api,id,navigate,campuses,profile}:{api:WorkspaceApi;i
   const [query,setQuery]=useState('')
   const [type,setType]=useState('')
   const [editing,setEditing]=useState(false)
+  const [managed,setManaged]=useState(id==='managed')
+  const resourceId=id && id!=='managed' ? id : undefined
   const list=useRemote<Resource[]>(api,'/resources?q='+encodeURIComponent(query))
-  const detail=useRemote<Resource>(api,id && id!=='new' ? '/resources/'+id : null)
+  const detail=useRemote<Resource>(api,resourceId && resourceId!=='new' ? '/resources/'+resourceId : null)
   const selected=detail.data
-  const canAdd=profile.roles.some(role=>['INSTITUTION_ADMIN','CAMPUS_ADMIN','RESOURCE_MANAGER'].includes(role))
-  const shown=list.data?.filter(item=>!type || item.type===type)
+  const creationCampuses=campuses.filter(c=>profile.resourceCreationCampuses?.includes(c.id))
+  const canAdd=creationCampuses.length>0
+  const canManage=canAdd || profile.roles.includes('RESOURCE_MANAGER')
+  const shown=list.data?.filter(item=>(!managed || item.editable) && (!type || item.type===type))
   const close=()=>{setEditing(false);navigate('resources')}
   return <>
-    <PageTitle title="Resources" action={<>
+    <PageTitle title="Resources" description={managed?'Open a resource to update its capacity or status.':'Select a resource to see its capacity and request a time slot.'} action={<>
       <a className="button secondary" href="#/resource-policies">Reservation policies</a>
       {canAdd && <button className="button primary" onClick={()=>navigate('resources','new')}><Icon name="plus" size={17}/> Add resource</button>}
     </>}/>
     <Panel title="Resource catalog" action={<div className="toolbar"><SearchField label="Search resources" value={query} onChange={setQuery}/>
+      {canManage && <select aria-label="Resource scope" value={managed?'mine':'all'} onChange={e=>setManaged(e.target.value==='mine')}>
+        <option value="all">All visible resources</option><option value="mine">Resources I manage</option>
+      </select>}
       <select aria-label="Resource type" value={type} onChange={e=>setType(e.target.value)}><option value="">All types</option>{resourceTypes.map(t=><option key={t} value={t}>{words(t)}</option>)}</select></div>}>
       <Content remote={list}>{shown?.length ? <div className="table-scroll"><table><thead><tr><th>Resource</th><th>Campus</th><th>Capacity</th><th>Status</th><th><span className="sr-only">View</span></th></tr></thead><tbody>
         {shown.map(item=><tr key={item.id}><td className="table-item"><span className="row-icon accent"><Icon name="resources" size={17}/></span><span><button className="link table-name" onClick={()=>navigate('resources',item.id)}>{item.name}</button><small>{words(item.type)}</small></span></td><td>{item.campusName}</td><td>{item.capacity}</td><td><Badge state={item.status}/></td><td><button className="icon-button" aria-label={'View '+item.name} onClick={()=>navigate('resources',item.id)}><Icon name="arrowUpRight" size={17}/></button></td></tr>)}
       </tbody></table></div> : <Empty icon="resources" title={query||type?'No matching resources':'No resources yet'} description="Available rooms, laboratories and equipment appear here."/>}</Content>
     </Panel>
-    {id==='new' && canAdd && <ResourceForm api={api} campuses={campuses} close={close} saved={resource=>{list.reload();navigate('resources',resource)}}/>}
-    {id && id!=='new' && <>{editing && selected ? <ResourceForm api={api} campuses={campuses} item={selected} close={()=>setEditing(false)} saved={()=>{setEditing(false);list.reload();detail.reload()}}/> :
+    {id==='new' && canAdd && <ResourceForm api={api} campuses={creationCampuses} close={close} saved={resource=>{list.reload();navigate('resources',resource)}}/>}
+    {resourceId && resourceId!=='new' && <>{editing && selected ? <ResourceForm api={api} campuses={campuses} item={selected} close={()=>setEditing(false)} saved={()=>{setEditing(false);list.reload();detail.reload()}}/> :
       <Dialog title={selected?.name??'Resource details'} onClose={close}><Content remote={detail}>{selected ?
         <div className="detail"><div className="detail-meta"><Badge state={selected.status}/><span>{words(selected.type)}</span></div><dl className="facts"><div><dt>Campus</dt><dd>{selected.campusName}</dd></div><div><dt>Capacity</dt><dd>{selected.capacity}</dd></div></dl><div className="form-actions">
           {selected.editable && <button className="button secondary" onClick={()=>setEditing(true)}><Icon name="pencil" size={16}/> Edit resource</button>}
@@ -66,21 +73,40 @@ const columns = [
   {title:'Completed',states:['RESOLVED','CLOSED','CANCELLED'],tone:'green'},
 ]
 
-export function Maintenance({api,id,navigate,campuses}:{api:WorkspaceApi;id?:string;navigate:Navigate;campuses:Campus[]}) {
+const ticketActions:Record<string,string> = {TRIAGED:'Triage and set deadline',ASSIGNED:'Assign technician',IN_PROGRESS:'Start repair',RESOLVED:'Mark resolved',CLOSED:'Close ticket',REOPENED:'Reopen ticket',CANCELLED:'Cancel ticket'}
+const queues=['dispatch','assigned','overdue','reported']
+export function Maintenance({api,id,navigate,campuses,profile}:{profile:Profile;api:WorkspaceApi;id?:string;navigate:Navigate;campuses:Campus[]}) {
   const [query,setQuery]=useState('')
   const [priority,setPriority]=useState('')
+  const [queue,setQueue]=useState(id && queues.includes(id)?id:'')
+  const ticketId=id && id!=='new' && !queues.includes(id) ? id : undefined
+  const canDispatch=profile.roles.some(r=>['FACILITIES_DISPATCHER','CAMPUS_ADMIN','INSTITUTION_ADMIN'].includes(r))
   const list=useRemote<Ticket[]>(api,'/maintenance?q='+encodeURIComponent(query))
-  const tickets=useRemote<Ticket>(api,id && id!=='new'?'/maintenance/'+id:null)
+  const tickets=useRemote<Ticket>(api,ticketId?'/maintenance/'+ticketId:null)
   const ticket=tickets.data
-  const shown=list.data?.filter(t=>!priority || t.priority===priority)
+  const shown=list.data?.filter(t=>{
+    if(priority && t.priority!==priority) return false
+    switch(queue){
+      case 'dispatch':return t.transitions.some(action=>['TRIAGED','ASSIGNED','CLOSED'].includes(action))
+      case 'assigned':return t.assigneeId===profile.memberId && ['ASSIGNED','IN_PROGRESS'].includes(t.state)
+      case 'reported':return t.reporterId===profile.memberId
+      case 'overdue':return t.dueAt && Date.parse(t.dueAt)<Date.now() && !['RESOLVED','CLOSED','CANCELLED'].includes(t.state)
+      default:return true
+    }
+  })
   const refresh=()=>{list.reload();tickets.reload()}
   return <>
-    <PageTitle title="Maintenance" action={<>
+    <PageTitle title="Maintenance" description={queue==='assigned'?'Open a ticket to start the repair or record how you resolved it.':queue==='dispatch'?'Triage new issues, assign technicians and close resolved tickets.':'Report an issue or open a ticket to follow its progress.'} action={<>
       <a className="button secondary" href="#/maintenance-outages">Maintenance and outages</a>
       <button className="button primary" onClick={()=>navigate('maintenance','new')}><Icon name="plus" size={17}/> Report an issue</button>
     </>}/>
-    <div className="panel filters"><SearchField label="Find tickets" value={query} onChange={setQuery}/><select aria-label="Filter by priority" value={priority} onChange={e=>setPriority(e.target.value)}><option value="">All priorities</option>{priorities.map(p=><option key={p} value={p}>{words(p)}</option>)}</select></div>
-    <Content remote={list}><div className="maintenance-board">{columns.map(column=>{
+    <div className="panel filters"><SearchField label="Find tickets" value={query} onChange={setQuery}/><select aria-label="Ticket queue" value={queue} onChange={e=>setQueue(e.target.value)}>
+        <option value="">All visible tickets</option><option value="reported">Reported by me</option>
+        {canDispatch && <option value="dispatch">Needs dispatch review</option>}
+        {profile.roles.includes('TECHNICIAN') && <option value="assigned">Assigned to me</option>}
+        <option value="overdue">Overdue</option>
+      </select><select aria-label="Filter by priority" value={priority} onChange={e=>setPriority(e.target.value)}><option value="">All priorities</option>{priorities.map(p=><option key={p} value={p}>{words(p)}</option>)}</select></div>
+    <Content remote={list}>{shown?.length===0 && queue ? <Empty title="No tickets in this queue" description="Choose All visible tickets or clear your filters to see other work."/> : <div className="maintenance-board">{columns.map(column=>{
       const items=shown?.filter(ticket=>column.states.includes(ticket.state))??[]
       return <section className="board-column" key={column.title}><h2><span className={'board-dot '+column.tone}/>{column.title}<small>{items.length}</small></h2>
         {items.length ? items.map(ticket=><button className="ticket-card" key={ticket.id} onClick={()=>navigate('maintenance',ticket.id)}>
@@ -88,9 +114,9 @@ export function Maintenance({api,id,navigate,campuses}:{api:WorkspaceApi;id?:str
           {ticket.dueAt && <small><Icon name="clock" size={14}/>Due {date(ticket.dueAt)}</small>}
         </button>) : <div className="board-empty">No tickets</div>}
       </section>
-    })}</div></Content>
+    })}</div>}</Content>
     {id==='new' && <TicketForm api={api} campuses={campuses} close={()=>navigate('maintenance')} saved={id=>{refresh();navigate('maintenance',id)}}/>}
-    {id && id!=='new' && <Dialog title={ticket?.category??'Maintenance ticket'} onClose={()=>navigate('maintenance')} wide>
+    {ticketId && <Dialog title={ticket?.category??'Maintenance ticket'} onClose={()=>navigate('maintenance')} wide>
       <Content remote={tickets}>{ticket ? <TicketDetails key={ticket.id+'/'+ticket.version} api={api} ticket={ticket} refreshed={refresh}/> : <Empty title="Ticket unavailable"/>}</Content>
     </Dialog>}
   </>
@@ -120,7 +146,7 @@ function TicketForm({api,campuses,close,saved}:{api:WorkspaceApi;campuses:Campus
 }
 
 function TicketDetails({api,ticket,refreshed}:{api:WorkspaceApi;ticket:Ticket;refreshed:()=>void}) {
-  const [transition,setTransition]=useState('')
+  const [transition,setTransition]=useState(ticket.transitions.length===1 && ['IN_PROGRESS','RESOLVED'].includes(ticket.transitions[0])?ticket.transitions[0]:'')
   const history=useRemote<TicketEvent[]>(api,'/maintenance/'+ticket.id+'/events')
   const technicians=useRemote<Technician[]>(api,transition==='ASSIGNED'?'/maintenance/'+ticket.id+'/technicians':null)
   const command=useCommand()
@@ -136,12 +162,12 @@ function TicketDetails({api,ticket,refreshed}:{api:WorkspaceApi;ticket:Ticket;re
     {(ticket.assigneeName || ticket.dueAt) && <dl className="facts"><div><dt>Assigned technician</dt><dd>{ticket.assigneeName??'Unassigned'}</dd></div><div><dt>SLA deadline</dt><dd>{date(ticket.dueAt)}</dd></div></dl>}
     <Content remote={history}>{history.data?.length ? <ol className="timeline">{history.data.map((event,i)=><li key={i}><span className="timeline-dot"><Icon name="check" size={13}/></span><div><strong>{words(event.toState)}</strong>{event.notes && <p>{event.notes}</p>}<small>{date(event.occurredAt)}</small></div></li>)}</ol>:null}</Content>
     {!!ticket.transitions.length && <form className="form" onSubmit={submit}>
-      <label>Change status<select value={transition} onChange={e=>setTransition(e.target.value)} required><option value="">Choose an action</option>{ticket.transitions.map(state=><option key={state} value={state}>{words(state)}</option>)}</select></label>
+      <label>Change status<select value={transition} onChange={e=>setTransition(e.target.value)} required><option value="">Choose an action</option>{ticket.transitions.map(state=><option key={state} value={state}>{ticketActions[state]??words(state)}</option>)}</select></label>
       {transition==='ASSIGNED' && <Content remote={technicians}><label>Technician<select name="assignee" required><option value="">Choose a technician</option>{technicians.data?.map(t=><option key={t.id} value={t.id}>{t.displayName}</option>)}</select></label>{technicians.data?.length===0 && <p className="field-hint">An administrator can grant a technician role in this campus or laboratory.</p>}</Content>}
       {transition==='TRIAGED' && <><label>SLA deadline<input type="datetime-local" name="due" required/></label>{ticket.resourceId && <label className="checkbox"><input type="checkbox" name="closure"/> Block new bookings on this resource until restoration</label>}</>}
-      {transition && <label>Notes<textarea name="notes" rows={3} maxLength={1500} required={['CANCELLED','REOPENED','RESOLVED'].includes(transition)}/></label>}
+      {transition && <label>Notes<textarea placeholder={transition==='RESOLVED'?'Describe the repair and how you verified it.':undefined} name="notes" rows={3} maxLength={1500} required={['CANCELLED','REOPENED','RESOLVED'].includes(transition)}/></label>}
       {command.error && <ErrorState message={command.error}/>}
-      <div className="form-actions"><button className="button primary" disabled={command.busy||!transition||(transition==='ASSIGNED'&&!technicians.data?.length)}>{command.busy?'Saving…':'Apply change'}</button></div>
+      <div className="form-actions"><button className="button primary" disabled={command.busy||!transition||(transition==='ASSIGNED'&&!technicians.data?.length)}>{command.busy?'Saving…':transition==='IN_PROGRESS'||transition==='RESOLVED'?ticketActions[transition]:'Apply change'}</button></div>
     </form>}
   </div>
 }

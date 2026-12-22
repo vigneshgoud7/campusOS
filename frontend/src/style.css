@@ -427,3 +427,28 @@ progress::-webkit-progress-bar {background:var(--line)}progress::-webkit-progres
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation-duration:.01ms!important;transition:none!important}
 }
+
+/* Role shortcuts and task-specific controls */
+.role-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:var(--gap);overflow:hidden}
+.role-actions a {display:flex;gap:12px;align-items:center;color:var(--text);padding:18px}
+.role-actions a:hover,.role-actions a:focus-visible {background:var(--surface-raised);color:var(--accent);outline-offset:-3px}
+.role-actions a+a {border-left:1px solid var(--line)}
+.role-actions strong {display:block;font-size:.9rem}
+.role-actions small {display:block;color:var(--muted);font-size:.78rem;line-height:1.45;margin-top:4px}
+.role-actions a>svg {flex:none;margin-left:auto;color:var(--muted)}
+.review-path {background:var(--surface-raised);border-radius:8px;padding:13px 15px;font-size:.86rem}
+.review-path ol {list-style:none;display:flex;flex-wrap:wrap;gap:8px;color:var(--muted);padding:0;margin:6px 0 0}
+.review-path li+li::before {content:'→';margin-right:8px}
+.admin-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));align-items:start;gap:24px;margin-top:18px}
+.admin-columns form,.admin-columns .admin-list,.admin-columns fieldset {min-width:0}
+.admin-columns fieldset {padding:16px;margin:0}
+.admin-columns .directory li {overflow-wrap:anywhere;flex-wrap:wrap}
+.admin-columns .directory button {white-space:normal;overflow-wrap:anywhere}
+.admin-columns .directory span {flex:1 1 130px}
+.admin-columns .directory button:focus-visible {outline-offset:0}
+@container (max-width:800px) {
+  .role-actions {grid-template-columns:1fr}
+  .role-actions a+a {border-left:0;border-top:1px solid var(--line)}
+  .role-actions a {padding:12px 15px}
+  .role-actions small {margin-top:2px}
+}

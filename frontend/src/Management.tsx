@@ -50,15 +50,17 @@ export function AnalyticsPage({api}:{api:WorkspaceApi}) {
 export function Audit({api}:{api:WorkspaceApi}) {
   const [query,setQuery]=useState('')
   const [kind,setKind]=useState('')
+  const [actor,setActor]=useState('')
   const [selected,setSelected]=useState<Event>()
   const remote=useRemote<Event[]>(api,'/audit?q='+encodeURIComponent(query))
   const kinds=[...new Set(remote.data?.map(e=>e.targetKind))].sort()
-  const items=remote.data?.filter(e=>!kind||e.targetKind===kind)
+  const actors=[...new Set([actor,...(remote.data??[]).map(e=>e.actorName??'Service')])].filter(Boolean).sort()
+  const items=remote.data?.filter(e=>(!kind||e.targetKind===kind)&&(!actor||(e.actorName??'Service')===actor))
   return <>
     <PageTitle title="Audit history" description="Explore recorded actions within your institution or delegated campuses."/>
-    <Panel title="Recorded events" subtitle="Most recent 150 events" action={<div className="toolbar"><SearchField label="Search audit history" value={query} onChange={setQuery}/><select aria-label="Record type" value={kind} onChange={e=>setKind(e.target.value)}><option value="">All record types</option>{kinds.map(k=><option key={k} value={k}>{words(k)}</option>)}</select></div>}>
+    <Panel title="Recorded events" subtitle="Most recent 150 events" action={<div className="toolbar"><SearchField label="Search audit history" value={query} onChange={setQuery}/><select aria-label="Filter by actor" value={actor} onChange={e=>setActor(e.target.value)}><option value="">All actors</option>{actors.map(a=><option key={a}>{a}</option>)}</select><select aria-label="Record type" value={kind} onChange={e=>setKind(e.target.value)}><option value="">All record types</option>{kinds.map(k=><option key={k} value={k}>{words(k)}</option>)}</select></div>}>
       <Content remote={remote}>{items?.length ? <div className="table-scroll"><table><thead><tr><th>Action</th><th>Record</th><th>Actor</th><th>Occurred</th></tr></thead><tbody>{items.map(e=><tr key={e.id}><td><button className="link table-name" onClick={()=>setSelected(e)}>{words(e.action)}</button></td><td>{e.label}</td><td>{e.actorName??'Service'}</td><td>{date(e.occurredAt)}</td></tr>)}</tbody></table></div>:
-        <Empty icon="audit" title={query||kind?'No matching events':'No audit events yet'} description="Recorded actions will appear here as activity occurs."/>}</Content>
+        <Empty icon="audit" title={query||kind||actor?'No matching events':'No audit events yet'} description="Recorded actions will appear here as activity occurs."/>}</Content>
     </Panel>
     {selected && <Dialog title={words(selected.action)} onClose={()=>setSelected(undefined)}><dl className="facts"><div><dt>Actor</dt><dd>{selected.actorName??'Service'}</dd></div><div><dt>Recorded at</dt><dd>{date(selected.occurredAt)}</dd></div><div><dt>Record</dt><dd>{selected.label}</dd></div><div><dt>Record type</dt><dd>{words(selected.targetKind)}</dd></div><div><dt>Record ID</dt><dd className="break-word">{selected.targetId}</dd></div></dl></Dialog>}
   </>

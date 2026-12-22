@@ -16,6 +16,29 @@ Open [CampusOS](http://127.0.0.1:18080) and choose **Check again**. The screen s
 
 The initializer generates independent random passwords in a Git-ignored root `.env` and preserves an existing file. With another shell, copy `.env.example` to `.env` and fill each field with a separately generated secret before starting. Keep this file with the local data volume. Changing a password in the file alone cannot update an existing database role. To stop the services and keep PostgreSQL data, run `docker compose down`.
 
+### Test the role dashboards
+
+Follow the [role-by-role walkthrough](docs/ROLE_TESTING.md) for sign-in, booking reviews, maintenance handoffs, scope checks and cleanup.
+
+### Configure your own college
+
+Flyway V13 starts with empty academic tables. Only the optional local fixture job creates the example departments and demo accounts. For an existing institution, sign in as an institution administrator. The local demo uses `local-admin` and the code from `./infrastructure/admin-code.ps1`.
+
+1. In **Administration → Organization**, create a campus and add the departments your college offers.
+2. Use **Members** and **Role grants** to give existing identities department-scoped STUDENT, FACULTY or HOD grants. Assigning a student or reviewer in Academics does not grant a role.
+3. In **Academics**, select a department. In **Department settings**, set its institution-unique code and optional designated HOD. Clearing **Accept new workspace requests** closes that department to new staged workspace submissions. Existing records and pending reviews remain available.
+4. Open **Programmes**, enter a name such as B.Tech and click **Create programme**. On its row select **Add branch**, then follow **Add batch** and **Add section**. Enter the current year and semester for the batch and choose a section advisor. Use **Student assignments** to place students in sections. A student has one current section per department. Choose **No section** to remove an assignment. Edit the batch to advance the semester.
+5. In **Workflow designer**, publish the review sequences you need. Choose department-scoped Faculty and HOD stages to use academic assignments. In **Resources**, create the campus room or lab. Return to **Academics → Booking policies**, select the unassigned resource, confirm its department and choose a default workflow. Optionally override it for faculty, HOD and campus admin requests. Provide a separate reviewer for each route to prevent self-review. Only blank campus policies can be attached to a department here. Graph-based policies stay in Reservation policies.
+6. Verify the route from **New request** and the reviewer's **Approval inbox**. New review tasks use the designated HOD or the student's section advisor for the resource department. When no designation exists, the existing eligible reviewer selection applies. If an assigned reviewer loses their grant, replace or clear that assignment before retrying. Previously queued tasks keep their assignee.
+
+Campus admins can maintain academic units and enrolments in their delegated campuses. Institution admins also control departmental settings and booking policies. Changes are audited. Use a disposable local Compose stack with demo identities for the automated test. It creates and removes a temporary institution.
+
+```powershell
+$env:CAMPUSOS_TEST_ACADEMICS = '1'
+$env:CAMPUSOS_BROWSER_CHANNEL = 'msedge'
+npm --prefix frontend run test:smoke -- academics.spec.ts
+```
+
 ### Try the CSE lab approval
 
 Run the three startup commands above after updating an existing checkout. The initializer adds any missing demo secrets to the ignored `.env` file. Compose recreates the disposable Keycloak service when its environment changes. The fixture job adds the Alder North departments CSE, ECE and Facilities, the Technical Club and the following fictional users.

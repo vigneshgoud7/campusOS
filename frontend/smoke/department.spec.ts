@@ -23,6 +23,14 @@ async function signIn(browser: Browser, baseURL: string, username: string, role:
   }
   const profile = await get<Profile>('/profile')
   expect(profile.roles).toEqual([role])
+  const shortcut:Record<string,string> = {
+    STUDENT:'Find a resource', FACULTY:'Book a room or lab', HOD:'Review requests', CLUB_ORGANIZER:'Request an event venue',
+    TECHNICIAN:'My assigned repairs', FACILITIES_DISPATCHER:'Triage and assign', RESOURCE_MANAGER:'Manage inventory',
+    CAMPUS_ADMIN:'Academic setup', AUDITOR:'Inspect events',
+  }
+  const actions=page.getByRole('region',{name:'Quick actions'})
+  await expect(actions.getByRole('link',{name:new RegExp(shortcut[role])})).toBeVisible()
+  if (process.env.CAMPUSOS_LAYOUT_CHECK && username==='faculty-01') await page.screenshot({path:'../.local/approval-check/faculty.png'})
   const post = (path: string, data: unknown) => page.request.post(operations + path, {
     headers:{...headers, 'Idempotency-Key':randomUUID()}, data,
   })
@@ -46,7 +54,26 @@ test('Alder staff have scoped permissions and separate administrative access', a
       expect(directory.status()).toBe(role === 'CAMPUS_ADMIN' ? 200 : 403)
       const audit = await page.request.get(operations+'/audit',{headers})
       expect(audit.status()).toBe(['CAMPUS_ADMIN','AUDITOR'].includes(role) ? 200 : 403)
+      if(role==='AUDITOR'){
+        await page.getByRole('link',{name:/Inspect events/}).click()
+        await expect(page.getByLabel('Filter by actor')).toBeVisible()
+      }
+      if(role==='CAMPUS_ADMIN'){
+        await page.getByRole('link',{name:/Academic setup/}).click()
+        await expect(page.getByLabel('Academic department')).toBeVisible()
+        await expect(page.getByLabel('Department code')).toHaveCount(0)
+      }
+      if(role==='CLUB_ORGANIZER'){
+        await page.getByRole('link',{name:/Request an event venue/}).click()
+        await page.getByLabel('Resource Optional').selectOption({label:'Alder Auditorium · Alder North'})
+        await expect(page.getByRole('dialog')).toContainText('Campus review')
+      }
       if (role === 'RESOURCE_MANAGER') {
+        await page.getByRole('link',{name:/Manage inventory/}).click()
+        await expect(page.getByLabel('Resource scope')).toHaveValue('mine')
+        await expect(page.getByRole('button',{name:'Add resource'})).toHaveCount(0)
+        await expect(page.getByText('Robotics Lab',{exact:true})).toBeVisible()
+        await expect(page.getByText('Electronics Lab',{exact:true})).toHaveCount(0)
         const resources = await get<Resource[]>('/resources')
         expect(resources.find(item=>item.name==='Robotics Lab')?.editable).toBe(true)
         const electronics = resources.find(item=>item.name==='Electronics Lab')!
@@ -193,4 +220,43 @@ test('HOD and club bookings reach campus admin, whose own requests escalate', as
     const rejected = await admin.post('/approvals/'+task.id,{version:task.version,outcome:'REJECT',reason:'Select another date'})
     expect(rejected.ok()).toBe(true)
   }
+})
+
+test('Student reports, dispatcher assigns, technician resolves and dispatcher closes', async ({browser,baseURL})=>{
+  process.loadEnvFile('../.env')
+  const student=await signIn(browser,baseURL!,'student-02','STUDENT')
+  const title='Projector '+randomUUID().slice(0,8)
+  await student.page.getByRole('link',{name:/Report an issue/}).click()
+  await student.page.getByLabel('Issue title').fill(title)
+  await student.page.getByLabel('Campus',{exact:true}).selectOption({label:'Alder North'})
+  await student.page.getByLabel('Location',{exact:true}).fill('North foyer')
+  await student.page.getByLabel('Description',{exact:true}).fill('No picture')
+  await student.page.getByRole('button',{name:'Report issue'}).click()
+  await expect(student.page.getByRole('dialog')).toContainText(title)
+  const {page}=await signIn(browser,baseURL!,'dispatcher-01','FACILITIES_DISPATCHER')
+  await page.getByRole('link',{name:/Triage and assign/}).click()
+  await expect(page.getByLabel('Ticket queue')).toHaveValue('dispatch')
+  await page.getByRole('button',{name:new RegExp(title)}).click()
+  const dialog=page.getByRole('dialog')
+  await dialog.getByLabel('Change status').selectOption('TRIAGED')
+  await dialog.getByLabel('SLA deadline').fill(localTime(new Date(Date.now()+86400000)))
+  await dialog.getByRole('button',{name:'Apply change'}).click()
+  await expect(dialog.getByText('Triaged',{exact:true}).first()).toBeVisible()
+  await dialog.getByLabel('Change status').selectOption('ASSIGNED')
+  await dialog.getByLabel('Technician').selectOption({label:'Ishan Patel'})
+  await dialog.getByRole('button',{name:'Apply change'}).click()
+  await expect(dialog.getByText('Assigned',{exact:true}).first()).toBeVisible()
+  const tech=(await signIn(browser,baseURL!,'technician-01','TECHNICIAN')).page
+  await tech.getByRole('link',{name:/My assigned repairs/}).click()
+  await expect(tech.getByLabel('Ticket queue')).toHaveValue('assigned')
+  await tech.getByRole('button',{name:new RegExp(title)}).click()
+  await tech.getByRole('button',{name:'Start repair'}).click()
+  await expect(tech.getByRole('button',{name:'Mark resolved'})).toBeVisible()
+  await tech.getByLabel('Notes').fill('Replaced cable and verified picture')
+  await tech.getByRole('button',{name:'Mark resolved'}).click()
+  await expect(tech.getByText('Resolved',{exact:true}).first()).toBeVisible()
+  await page.reload()
+  await dialog.getByLabel('Change status').selectOption('CLOSED')
+  await dialog.getByRole('button',{name:'Apply change'}).click()
+  await expect(dialog.getByText('Closed',{exact:true}).first()).toBeVisible()
 })

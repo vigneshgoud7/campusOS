@@ -54,7 +54,7 @@ function WorkQueue({data,profile}: DashboardProps) {
   const work = reviewing
     ? <WorkList title="Awaiting your review" page="approvals" icon="approvals" link="Open inbox" empty="No pending reviews."
         items={data.approvals.map(task=>({
-          id:task.id, title:task.title, detail:[task.stage,task.resourceName].filter(Boolean).join(' · '), state:'PENDING',
+          id:task.id, title:task.title, detail:[task.requesterName,task.stage,task.resourceName].filter(Boolean).join(' · '), state:'PENDING',
         }))}/>
     : <WorkList title="Recent requests" page="requests" icon="requests" link="All requests" empty="No requests yet."
         items={data.requests.map(request=>({
@@ -83,17 +83,42 @@ function WorkQueue({data,profile}: DashboardProps) {
   </div>
 }
 
+type Shortcut = [View, IconName, string, string, string?]
+const find:Shortcut=['resources','resources','Find a resource','Compare rooms, labs and equipment']
+const calendar:Shortcut=['calendar','calendar','Check the calendar','See confirmed bookings and closures']
+const report:Shortcut=['maintenance','maintenance','Report an issue','Send a repair request to facilities','new']
+const track:Shortcut=['requests','requests','Track my requests','Check decisions or update a returned request']
+const review:Shortcut=['approvals','approvals','Review requests','Check the time, purpose and requester']
+const academic:Shortcut=['administration','workflows','Academic setup','Manage programmes and sections','academics']
+const assign:Shortcut=['administration','administration','Assign roles','Choose a member and a scope','grants']
+const audit:Shortcut=['audit','audit','Inspect events','Search by record and action']
+const actionsByRole: Record<string,Shortcut[]> = {
+  STUDENT:[find,track,report],
+  FACULTY:[review,['resources','resources','Book a room or lab','Choose a venue for a class or exam'],track],
+  HOD:[review,calendar,track],
+  CLUB_ORGANIZER:[['requests','calendar','Request an event venue','Choose a venue, date and purpose','new'],calendar,track],
+  RESOURCE_MANAGER:[['resources','resources','Manage inventory','See only resources you can edit','managed'],calendar,review],
+  FACILITIES_DISPATCHER:[['maintenance','maintenance','Triage and assign','Set deadlines and assign technicians','dispatch'],
+    ['maintenance','clock','Check overdue work','Follow up on missed deadlines','overdue'],report],
+  TECHNICIAN:[['maintenance','maintenance','My assigned repairs','Start or resolve an assigned ticket','assigned'],
+    ['maintenance','clock','Check overdue work','Find tickets past their deadline','overdue'],report],
+  AUDITOR:[audit,['analytics','analytics','View activity','Compare requests and maintenance by period'],calendar],
+  CAMPUS_ADMIN:[review,academic,assign],
+  INSTITUTION_ADMIN:[academic,assign,['workflows','workflows','Design approvals','Set review stages and publish workflows']],
+}
+
 function QuickActions({profile}:{profile:Profile}) {
-  const actions: {page:View; target?:string; icon:IconName; label:string}[] = [
-    {page:'resources', icon:'resources', label:'Find a resource'},
-    {page:'calendar', icon:'calendar', label:'Check the calendar'},
-    {page:'maintenance', target:'new', icon:'maintenance', label:'Report an issue'},
-  ]
-  return <section className="panel shortcuts" aria-label="Quick actions">
-    <h2>Quick actions</h2>
-    {actions.filter(action=>profile.views.includes(action.page)).map(action=>
-      <a key={action.page} href={'#/'+action.page+(action.target?'/'+action.target:'')}>
-        <Icon name={action.icon} size={18}/>{action.label}<Icon name="arrowUpRight" size={16}/>
+  // Surface one entry per responsibility before filling the remaining slots.
+  const roles=profile.roles.map(role=>actionsByRole[role]).filter(Boolean)
+  const candidates=[...roles.map(items=>items[0]),...roles.flat(),find,calendar,report]
+  const actions=candidates.filter(([page,,,,target],index)=>profile.views.includes(page) &&
+    candidates.findIndex(a=>a[0]===page && a[4]===target)===index).slice(0,3)
+  return <section className="panel role-actions" aria-label="Quick actions">
+    {actions.map(([page,icon,label,detail,target])=>
+      <a key={label} href={'#/'+page+(target?'/'+target:'')}>
+        <span className="row-icon"><Icon name={icon} size={19}/></span>
+        <span><strong>{label}</strong><small>{detail}</small></span>
+        <Icon name="chevronRight" size={15}/>
       </a>
     )}
   </section>
@@ -119,12 +144,12 @@ export function Overview({api,profile,campuses,navigate}:{
         <Icon name="plus" size={18}/>New request
       </button>}
     </header>
+    <QuickActions profile={profile}/>
     <Content remote={overview}>{data && <>
       <Summary data={data} profile={profile}/>
       <div className="overview-grid">
         <WorkQueue data={data} profile={profile}/>
         <div className="overview-column">
-          <QuickActions profile={profile}/>
           <section className="panel activity" aria-label="Your request activity">
             <header className="panel-head"><div><h2>Request activity</h2>
               <p>{submitted ? submitted+' submitted by you in the last 7 days' : 'No submissions in the last 7 days.'}</p>

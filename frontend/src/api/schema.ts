@@ -580,6 +580,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/academics/{department}/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["saveAcademic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/academics/{department}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["configureAcademic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/academics/{department}/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["routeAcademic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/academics/{department}/enrolments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enrolAcademic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace": {
         parameters: {
             query?: never;
@@ -948,6 +1012,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/academics/{department}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["academicPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/grants/{id}": {
         parameters: {
             query?: never;
@@ -976,6 +1056,9 @@ export interface components {
             theme?: string;
             roles?: string[];
             views?: string[];
+            /** Format: uuid */
+            memberId?: string;
+            resourceCreationCampuses?: string[];
         };
         DraftEdit: {
             name?: string;
@@ -1332,6 +1415,46 @@ export interface components {
             /** Format: date-time */
             validUntil?: string;
         };
+        AcademicUnit: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            kind?: "PROGRAMME" | "BRANCH" | "BATCH" | "SECTION";
+            /** Format: uuid */
+            parentId?: string;
+            name?: string;
+            academicYear?: string;
+            /** Format: int32 */
+            semester?: number;
+            /** Format: uuid */
+            advisorId?: string;
+        };
+        DepartmentSettings: {
+            code?: string;
+            /** Format: uuid */
+            hodId?: string;
+            active?: boolean;
+        };
+        AcademicRoute: {
+            /** Format: uuid */
+            resourceId?: string;
+            /** Format: int64 */
+            revision?: number;
+            /** Format: uuid */
+            defaultId?: string;
+            /** Format: uuid */
+            facultyId?: string;
+            /** Format: uuid */
+            hodId?: string;
+            /** Format: uuid */
+            adminId?: string;
+        };
+        Enrolment: {
+            /** Format: uuid */
+            studentId?: string;
+            /** Format: uuid */
+            sectionId?: string;
+        };
         Campus: {
             /** Format: uuid */
             id?: string;
@@ -1457,6 +1580,7 @@ export interface components {
             /** Format: int64 */
             number?: number;
             bookingOnly?: boolean;
+            reviewSteps?: string[];
         };
         SearchHit: {
             /** Format: uuid */
@@ -1675,6 +1799,35 @@ export interface components {
             /** Format: uuid */
             campusId?: string;
             ianaZone?: string;
+        };
+        AcademicPlan: {
+            settings?: components["schemas"]["DepartmentSettings"];
+            units?: components["schemas"]["AcademicUnit"][];
+            enrolments?: components["schemas"]["Enrolment"][];
+            venues?: components["schemas"]["Venue"][];
+            workflows?: components["schemas"]["PublicationOption"][];
+        };
+        PublicationOption: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        Venue: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: int64 */
+            revision?: number;
+            /** Format: uuid */
+            defaultId?: string;
+            /** Format: uuid */
+            facultyId?: string;
+            /** Format: uuid */
+            hodId?: string;
+            /** Format: uuid */
+            adminId?: string;
         };
     };
     responses: never;
@@ -2866,6 +3019,118 @@ export interface operations {
             };
         };
     };
+    saveAcademic: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                department: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcademicUnit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    configureAcademic: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                department: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    routeAcademic: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                department: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcademicRoute"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    enrolAcademic: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                department: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Enrolment"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     workspace: {
         parameters: {
             query?: never;
@@ -3389,6 +3654,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Directory"];
+                };
+            };
+        };
+    };
+    academicPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                department: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AcademicPlan"];
                 };
             };
         };
