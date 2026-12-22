@@ -2,6 +2,20 @@
 
 **Phases 1 through 7 approved. Phase 8 is ready for review.**
 
+## Phase 11 in progress — workspace navigation and overview
+
+The desktop sidebar remembers its collapsed state on this device. The mobile drawer restores keyboard focus when dismissed. The institution selector, search and notification inbox stay available in the top bar. The overview uses the existing profile and overview APIs to show personal submissions, eligible reviews, visible tickets, unread notifications and seven days of request activity. Reviewers with pending tasks see those first. The dashboard links to the existing forms, calendar and detail screens.
+
+The resource count represents active catalog entries. Availability still depends on the selected time and final allocation. Maintenance shows a preview because the underlying ticket list is capped. This increment keeps the existing React components, CSS and polling, with no dependency or API changes.
+
+| Verification on the local demo | Observed result |
+|---|---|
+| Production build | TypeScript and Vite passed with Node 24.24.0. The rebuilt Compose web service was healthy. |
+| Playwright in Edge | All 12 checks passed with one worker and all optional suites enabled. The workspace test now checks sidebar persistence, keyboard interaction, mobile focus restoration and role-specific counts. |
+| Additional browser checks | Reviewed light and dark layouts at widths from 320 to 1390 pixels. Verified quick actions, a ticket link, retry after a simulated 503 and separation of Alder and Birch data. |
+
+Remaining Phase 11 work includes refreshing availability after booking conflicts, refining the other screens and running a broader keyboard and accessibility review. This increment does not change the [roadmap](docs/ROADMAP.md) review status of earlier phases.
+
 ## Phase 8 delivery
 
 Implemented maintenance ticket intake, dispatcher and technician screens, SLA tracking and ticket-linked resource outages. The implementation handoff records 14 passing Java tests and a successful frontend production build.

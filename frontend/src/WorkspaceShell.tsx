@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Administration from './Administration'
 import MaintenanceWorkspace from './MaintenanceWorkspace'
 import ResourceWorkspace from './ResourceWorkspace'
@@ -23,6 +23,7 @@ const featureParents:Partial<Record<View,View>> = {
 const searchIcons:Partial<Record<View,IconName>>={'graph-workflows':'workflows','resource-policies':'resources','maintenance-outages':'maintenance'}
 const viewIcon=(view:View):IconName=>searchIcons[view] ?? view as IconName
 const routes=new Set(Object.keys(labels))
+const sidebarPreference='campusos-sidebar-collapsed'
 const route=()=>{
   const [name,id]=location.hash.replace(/^#\/?/,'').split('/')
   return {view:routes.has(name)?name as View:'overview' as View,id:id||undefined}
@@ -60,6 +61,9 @@ export function WorkspaceShell(input:ShellProps) {
 function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,initialProfile,refreshProfile}:ShellProps&{api:WorkspaceApi;initialProfile:Profile;refreshProfile:()=>void}) {
   const [current,setCurrent]=useState(route)
   const [mobile,setMobile]=useState(false)
+  const [collapsed,setCollapsed]=useState(()=>localStorage.getItem(sidebarPreference)==='true')
+  const menuButton=useRef<HTMLButtonElement>(null)
+  const closeButton=useRef<HTMLButtonElement>(null)
   const [search,setSearch]=useState(false)
   const notifications=useRemote<Inbox>(api,'/notifications',20000)
   const profile=initialProfile
@@ -72,28 +76,34 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
   }
 
   useEffect(()=>{
-    const change=()=>setCurrent(route())
+    const change=()=>{setCurrent(route());setMobile(false)}
     window.addEventListener('hashchange',change)
     return()=>window.removeEventListener('hashchange',change)
   },[])
   useEffect(()=>{
     function shortcut(event:KeyboardEvent) {
-      if ((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k') {event.preventDefault();setSearch(open=>!open)}
+      if ((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k') {
+        event.preventDefault()
+        if (!search && document.querySelector('dialog[open]')) return
+        setMobile(false)
+        setSearch(open=>!open)
+      }
     }
     window.addEventListener('keydown',shortcut)
     return()=>window.removeEventListener('keydown',shortcut)
-  },[])
+  },[search])
   useEffect(()=>{
     if (!mobile) return
     function escape(event:KeyboardEvent) { if(event.key==='Escape')setMobile(false) }
     const viewport=matchMedia('(max-width: 700px)')
     const closeAtDesktop=()=>{if(!viewport.matches)setMobile(false)}
-    document.querySelector<HTMLButtonElement>('.sidebar-close')?.focus()
+    closeButton.current?.focus()
     window.addEventListener('keydown',escape)
     viewport.addEventListener('change',closeAtDesktop)
     return()=>{
       window.removeEventListener('keydown',escape)
       viewport.removeEventListener('change',closeAtDesktop)
+      if (viewport.matches) menuButton.current?.focus()
     }
   },[mobile])
   useEffect(()=>{
@@ -126,30 +136,53 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
   }
   const unread=notifications.data?.unread??0
   const navLink=(page:View)=><a className="nav-link" key={page} aria-current={page===activeNav?'page':undefined}
-    href={'#/'+page} onClick={()=>setMobile(false)}>{labels[page]}</a>
+    href={'#/'+page} aria-label={labels[page]} title={collapsed?labels[page]:undefined} onClick={()=>setMobile(false)}>
+    <Icon name={viewIcon(page)} size={19}/><span>{labels[page]}</span>
+  </a>
   const daily=mainViews.filter(page=>profile.views.includes(page))
   const tools=moreViews.filter(page=>profile.views.includes(page))
+  const roles=profile.roles.map(role=>role==='HOD' ? role : words(role)).join(' · ')
+  const toggleLabel=collapsed?'Expand sidebar':'Collapse sidebar'
+  function toggleSidebar() {
+    localStorage.setItem(sidebarPreference,String(!collapsed))
+    setCollapsed(!collapsed)
+  }
 
-  return <div className={'app-shell'+(mobile?' nav-open':'')}>
-    <a className="skip-link" href="#workspace-main" onClick={event=>{event.preventDefault();document.querySelector<HTMLElement>('#workspace-main')?.focus()}}>Skip to content</a>
-    {mobile && <button className="nav-scrim" aria-label="Close navigation" onClick={()=>setMobile(false)}/>}
+  return <div className={'app-shell'+(mobile?' nav-open':'')+(collapsed?' nav-collapsed':'')}>
+    {!mobile && <a className="skip-link" href="#workspace-main" onClick={event=>{event.preventDefault();document.querySelector<HTMLElement>('#workspace-main')?.focus()}}>Skip to content</a>}
+    {mobile && <div className="nav-scrim" aria-hidden="true" onClick={()=>setMobile(false)}/>}
     <aside className="sidebar" id="workspace-navigation">
-      <div className="sidebar-top"><a href="#/overview" aria-label="CampusOS overview"><Brand/></a><button className="icon-button sidebar-close" onClick={()=>setMobile(false)} aria-label="Close navigation"><Icon name="close"/></button></div>
-      <div className="tenant-box">{switcher}</div>
-      <button className="search-trigger" onClick={()=>{setMobile(false);setSearch(true)}} aria-label="Search workspace"><Icon name="search" size={16}/><span>Search</span><kbd>Ctrl K</kbd></button>
+      <div className="sidebar-top">
+        <a href="#/overview" aria-label="CampusOS overview" onClick={()=>setMobile(false)}><Brand/></a>
+        <button ref={closeButton} className="icon-button sidebar-close" onClick={()=>setMobile(false)} aria-label="Close navigation"><Icon name="close"/></button>
+      </div>
       <nav className="sidebar-nav" aria-label="Workspace navigation">
-        <div>{daily.map(navLink)}</div>
-        {!!tools.length && <div>{tools.map(navLink)}</div>}
+        <div><p>Workspace</p>{daily.map(navLink)}</div>
+        {!!tools.length && <div><p>Operations</p>{tools.map(navLink)}</div>}
       </nav>
       <div className="sidebar-bottom">
-        <a href="#/notifications" className="nav-link" aria-label="Notifications" aria-current={view==='notifications'?'page':undefined}
-          aria-description={unread>0?unread+' unread':undefined} onClick={()=>setMobile(false)}>Notifications{unread>0&&<span className="count">{unread}</span>}</a>
-        <a href="#/settings" className="nav-link" aria-label="Profile & settings" aria-current={view==='settings'?'page':undefined}
-          onClick={()=>setMobile(false)}><span className="avatar">{initials(profile.displayName)}</span><span className="who">{profile.displayName}</span></a>
+        <a href="#/settings" className="nav-link nav-profile" aria-label="Profile & settings" aria-current={view==='settings'?'page':undefined}
+          title="Profile & settings" onClick={()=>setMobile(false)}>
+          <span className="avatar">{initials(profile.displayName)}</span>
+          <span className="who"><strong>{profile.displayName}</strong><small>{roles || 'Profile & settings'}</small></span>
+          <Icon name="settings" size={18}/>
+        </a>
       </div>
     </aside>
     <div className="workspace-body" inert={mobile}>
-      <header className="topbar"><button className="icon-button" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobile} onClick={()=>setMobile(true)}><Icon name="menu"/></button><Brand/></header>
+      <header className="topbar">
+        <button className="icon-button sidebar-toggle" aria-label={toggleLabel} title={toggleLabel}
+          aria-controls="workspace-navigation" aria-expanded={!collapsed} onClick={toggleSidebar}><Icon name="collapse"/></button>
+        <button ref={menuButton} className="icon-button sidebar-open" aria-label="Open navigation" aria-controls="workspace-navigation" aria-expanded={mobile} onClick={()=>setMobile(true)}><Icon name="menu"/></button>
+        <div className="tenant-box"><Icon name="campus" size={18}/>{switcher}<Icon name="chevronDown" size={15}/></div>
+        <button className="search-trigger" onClick={()=>setSearch(true)} aria-label="Search workspace" aria-keyshortcuts="Control+k Meta+k">
+          <Icon name="search" size={17}/><span>Search workspace</span><kbd>Ctrl K</kbd>
+        </button>
+        <a href="#/notifications" className="icon-button inbox-link" aria-label="Notifications" aria-current={view==='notifications'?'page':undefined}
+          title="Notifications" aria-description={unread>0?unread+' unread':undefined}>
+          <Icon name="notifications" size={21}/>{unread>0&&<span className="count">{unread>99?'99+':unread}</span>}
+        </a>
+      </header>
       <main id="workspace-main" className="content" tabIndex={-1}>
         {content}
       </main>
