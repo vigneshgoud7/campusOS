@@ -176,6 +176,16 @@ test('Faculty book CSE rooms and labs directly through HOD without self-review',
     await page.getByRole('button',{name:'New request'}).click()
     await page.getByLabel('Request title').fill(title)
     await page.getByLabel('Resource Optional').selectOption(room.id)
+    const kind=name==='Computer Lab'?'PRACTICAL':'EXAM'
+    const booking={kind,course:'CS301',attendees:25}
+    expect((await faculty.post('/requests',{...body,booking:{...booking,attendees:room.capacity+1}})).status()).toBe(400)
+    expect((await faculty.post('/requests',{...body,booking:{...booking,sectionId:randomUUID()}})).status()).toBe(403)
+    await page.getByLabel('Booking type').selectOption(kind)
+    await page.getByLabel('Course',{exact:true}).fill(booking.course)
+    await page.getByLabel('Expected attendance').fill(String(room.capacity+1))
+    await expect(page.getByText('Expected attendance exceeds capacity.')).toBeVisible()
+    await expect(page.getByRole('button',{name:'Submit for review'})).toBeDisabled()
+    await page.getByLabel('Expected attendance').fill('25')
     await expect(page.getByLabel('Approval workflow')).toHaveValue(direct.id)
     await expect(page.getByLabel('Approval workflow')).toBeDisabled()
     await page.getByLabel('Starts',{exact:true}).fill(localTime(start))
@@ -185,7 +195,9 @@ test('Faculty book CSE rooms and labs directly through HOD without self-review',
     const detail = page.getByRole('dialog',{name:title})
     await expect(detail).toContainText('In review')
     const task = (await hod.get<Task[]>('/approvals')).find(t=>t.title===title)!
-    expect(task).toMatchObject({stage:'HOD review',resourceName:name,requesterName:'Meera Shah'})
+    await expect(detail).toContainText('CS301')
+    expect(task).toMatchObject({stage:'HOD review',resourceName:name,requesterName:'Meera Shah',
+      course:'CS301',bookingKind:kind,attendees:25,capacity:room.capacity})
     expect(Date.parse(task.startAt!)).toBe(+start)
     expect(Date.parse(task.endAt!)).toBe(+end)
     expect((await faculty.post('/approvals/'+task.id,{version:task.version,outcome:'APPROVE'})).status()).toBe(404)
@@ -193,6 +205,19 @@ test('Faculty book CSE rooms and labs directly through HOD without self-review',
     await approve(hod.page,title,'HOD review','Confirmed')
     await page.reload()
     await expect(detail).toContainText('Confirmed')
+    if(name==='Computer Lab'){
+      const other=student.page
+      await other.getByRole('button',{name:'New request'}).click()
+      await other.getByLabel('Resource Optional').selectOption(room.id)
+      await other.getByLabel('Starts',{exact:true}).fill(localTime(start))
+      await other.getByLabel('Ends',{exact:true}).fill(localTime(end))
+      await expect(other.getByText(/overlaps a confirmed booking/)).toBeVisible()
+      await expect(other.getByRole('button',{name:'Submit for review'})).toBeDisabled()
+      await other.getByRole('dialog').getByRole('button',{name:/Robotics Lab/}).click()
+      await expect(other.getByLabel('Resource Optional')).toHaveValue(resources.find(r=>r.name==='Robotics Lab')!.id)
+      await expect(other.getByLabel('Starts',{exact:true})).toHaveValue(localTime(start))
+      await expect(other.getByRole('button',{name:'Submit for review'})).toBeEnabled()
+    }
     await page.getByRole('button',{name:'Cancel request'}).click()
     await page.getByRole('button',{name:'Confirm cancellation'}).click()
     await expect(detail).toContainText('Cancelled')
@@ -243,7 +268,7 @@ test('Student reports, dispatcher assigns, technician resolves and dispatcher cl
   await dialog.getByRole('button',{name:'Apply change'}).click()
   await expect(dialog.getByText('Triaged',{exact:true}).first()).toBeVisible()
   await dialog.getByLabel('Change status').selectOption('ASSIGNED')
-  await dialog.getByLabel('Technician').selectOption({label:'Ishan Patel'})
+  await dialog.getByRole('combobox',{name:'Technician',exact:true}).selectOption({label:'Ishan Patel'})
   await dialog.getByRole('button',{name:'Apply change'}).click()
   await expect(dialog.getByText('Assigned',{exact:true}).first()).toBeVisible()
   const tech=(await signIn(browser,baseURL!,'technician-01','TECHNICIAN')).page

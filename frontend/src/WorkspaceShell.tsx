@@ -5,14 +5,16 @@ import ResourceWorkspace from './ResourceWorkspace'
 import WorkflowWorkspace from './WorkflowWorkspace'
 import { Maintenance, Resources } from './Facilities'
 import { AnalyticsPage, Audit, Notifications, Settings, Workflows } from './Management'
+import { Subjects } from './Subjects'
+import { Timetable } from './Timetable'
 import { Overview } from './Overview'
 import { Approvals, Calendar, Content, Requests, type Navigate } from './Planning'
 import { useRemote, useWorkspaceApi, words, type Campus, type Inbox, type Profile, type SearchHit, type Theme, type View, type WorkspaceApi } from './operations'
 import { Brand, Dialog, Empty, Icon, initials, Loading, PageTitle, type IconName } from './ui'
 
-const mainViews:View[]=['overview','requests','approvals','calendar']
+const mainViews:View[]=['overview','requests','approvals','subjects','timetable','calendar']
 const moreViews:View[]=['resources','maintenance','workflows','analytics','audit','administration']
-const labels:Record<View,string>={overview:'Overview',calendar:'Resource calendar',requests:'My requests',approvals:'Approval inbox',
+const labels:Record<View,string>={subjects:'Subjects',timetable:'Timetable',overview:'Overview',calendar:'Resource calendar',requests:'My requests',approvals:'Approval inbox',
   resources:'Resources',maintenance:'Maintenance',analytics:'Analytics',audit:'Audit history',workflows:'Workflow designer',
   notifications:'Notifications',settings:'Profile & settings',administration:'Administration',
   'graph-workflows':'Graph workflows','resource-policies':'Reservation policies','maintenance-outages':'Maintenance and outages'}
@@ -20,7 +22,7 @@ const featureParents:Partial<Record<View,View>> = {
   'graph-workflows':'requests', 'resource-policies':'resources', 'maintenance-outages':'maintenance',
 }
 
-const searchIcons:Partial<Record<View,IconName>>={'graph-workflows':'workflows','resource-policies':'resources','maintenance-outages':'maintenance'}
+const searchIcons:Partial<Record<View,IconName>>={subjects:'workflows',timetable:'calendar','graph-workflows':'workflows','resource-policies':'resources','maintenance-outages':'maintenance'}
 const viewIcon=(view:View):IconName=>searchIcons[view] ?? view as IconName
 const routes=new Set(Object.keys(labels))
 const sidebarPreference='campusos-sidebar-collapsed'
@@ -118,6 +120,8 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
 
   let content: ReactNode
   switch (view) {
+    case 'subjects': content=<Subjects api={api}/>; break
+    case 'timetable': content=<Timetable api={api}/>; break
     case 'calendar': content=<Calendar api={api} navigate={navigate}/>; break
     case 'requests': content=<Requests api={api} navigate={navigate} id={id}/>; break
     case 'approvals': content=<Approvals api={api} navigate={navigate} id={id}/>; break
@@ -130,7 +134,7 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
     case 'resource-policies': content=<DomainPage parent="resources"><ResourceWorkspace tenant={tenant} csrf={csrf}/></DomainPage>; break
     case 'maintenance-outages': content=<DomainPage parent="maintenance"><MaintenanceWorkspace tenant={tenant} csrf={csrf} campuses={campuses}/></DomainPage>; break
     case 'notifications': content=<Notifications api={api} onRead={notifications.reload}/>; break
-    case 'settings': content=<Settings profile={profile} theme={theme} setTheme={updateTheme} institution={institution} signOut={<SignOut csrf={csrf}/>}/>; break
+    case 'settings': content=<Settings api={api} profile={profile} theme={theme} setTheme={updateTheme} institution={institution} signOut={<SignOut csrf={csrf}/>}/>; break
     case 'administration': content=<><PageTitle title="Administration" description="Manage departments, academic programmes, members and permissions."/><section className="panel admin-panel"><Administration key={id} initialTab={id==='academics'?'Academics':id==='grants'?'Role grants':'Organization'} tenant={tenant} csrf={csrf} initiallyOpen/></section></>; break
     default:content=<Overview api={api} profile={profile} campuses={campuses} navigate={navigate}/>
   }
@@ -162,9 +166,9 @@ function Shell({tenant,csrf,institution,campuses,switcher,theme,setTheme,api,ini
       </nav>
       <div className="sidebar-bottom">
         <a href="#/settings" className="nav-link nav-profile" aria-label="Profile & settings" aria-current={view==='settings'?'page':undefined}
-          title="Profile & settings" onClick={()=>setMobile(false)}>
+          title={roles || "Profile & settings"} onClick={()=>setMobile(false)}>
           <span className="avatar">{initials(profile.displayName)}</span>
-          <span className="who"><strong>{profile.displayName}</strong><small>{roles || 'Profile & settings'}</small></span>
+          <span className="who"><strong>{profile.displayName}</strong><small>Profile &amp; settings</small></span>
           <Icon name="settings" size={18}/>
         </a>
       </div>

@@ -34,8 +34,10 @@ class AdminController {
     private final MemberDirectory members;
     private final AdminAudit audit;
     private final Academics academics;
+    private final CollegeImports imports;
     AdminController(TransactionTemplate transactions,JdbcClient db,InstitutionAccess identity,ScopedRoles roles,
-                    OrganizationDirectory units,MemberDirectory members,AdminAudit audit, Academics academics) {
+                    OrganizationDirectory units,MemberDirectory members,AdminAudit audit, Academics academics, CollegeImports imports) {
+        this.imports=imports;
         this.academics=academics;
         this.transactions=transactions; this.db=db; this.identity=identity; this.roles=roles;
         this.units=units; this.members=members; this.audit=audit;
@@ -127,6 +129,30 @@ class AdminController {
             audit.record(tenant,a.member(),"GRANT_REVOKED","ROLE_GRANT",id,grant);
             return id;
         });
+    }
+
+    @PostMapping("/imports/preview")
+    CollegeImports.ImportResult previewImport(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@RequestBody CollegeImports.ImportRequest request) {
+        return authorized(user,session,tenant,false,a->imports.process(a,user,request,false));
+    }
+
+    @PostMapping("/imports")
+    CollegeImports.ImportResult confirmImport(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@RequestBody CollegeImports.ImportRequest request) {
+        return authorized(user,session,tenant,true,a->imports.process(a,user,request,true));
+    }
+
+    @GetMapping("/imports")
+    List<CollegeImports.ImportStatus> importHistory(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant) {
+        return authorized(user,session,tenant,false,imports::history);
+    }
+
+    @DeleteMapping("/imports/{id}")
+    UUID cancelImport(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@PathVariable UUID id) {
+        return authorized(user,session,tenant,true,a->imports.cancel(a,id));
     }
 
     @GetMapping("/academics/{department}")

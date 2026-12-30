@@ -3,13 +3,14 @@ import createClient from 'openapi-fetch'
 import type { components, paths } from './api/schema'
 
 import Academics from './Academics'
+import BulkImport from './BulkImport'
 
 const api = createClient<paths>()
 type Model = components['schemas']
 type Unit = Model['Unit']
 type Member = Model['Member']
 type Kind = NonNullable<Unit['kind']>
-type Tab = 'Organization' | 'Academics' | 'Members' | 'Role grants'
+type Tab = 'Organization' | 'Academics' | 'Members' | 'Role grants' | 'Bulk import'
 type Form = FormEvent<HTMLFormElement>
 const label = (value?: string) => (value ?? '').toLowerCase().replaceAll('_',' ')
 const field = (form: FormData, name: string) => String(form.get(name) ?? '').trim()
@@ -95,11 +96,12 @@ export default function Administration({ tenant, csrf, initiallyOpen=false, init
   }
   return <div className="admin">
     {!initiallyOpen && <button className="secondary" aria-expanded={open} onClick={()=>setOpen(!open)}>Administration</button>}
-    {open && <div><nav aria-label="Administration screens">{(['Organization','Members','Role grants','Academics'] as Tab[]).map(t=>
+    {open && <div><nav aria-label="Administration screens">{(['Organization','Members','Role grants','Academics',...(directory.institutionWide?['Bulk import']:[])] as Tab[]).map(t=>
       <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setError('');setFilter('')}}>{t}</button>)}</nav>
     {tab!=='Academics' && <h3>{tab}</h3>}
     {error && <p role="alert">{error}</p>}
     {tab==='Academics' && <Academics tenant={tenant} csrf={csrf} directory={directory}/>}
+    {tab==='Bulk import' && directory.institutionWide && <BulkImport key={tenant} tenant={tenant} csrf={csrf}/>}
     {tab==='Organization' && <div className="admin-columns">
       <form onSubmit={saveUnit} key={editUnit?.id ?? revision}><fieldset disabled={busy}><legend>{editUnit?'Edit unit':'Add unit'}</legend>
         <label>Unit type<select value={kind} disabled={!!editUnit} onChange={e=>setKind(e.target.value as Kind)}>

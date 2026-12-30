@@ -142,7 +142,9 @@ class WorkspaceCatalog {
                       and b.state in ('CONFIRMED','CHECKED_IN','CHECKED_OUT','COMPLETED')
                       and a.slot && tstzrange(:fromAt,:toAt,'[)')
                     union all
-                    select c.id,r.id,r.name,lower(c.slot),upper(c.slot),'CLOSED'
+                    select c.id,r.id,r.name,lower(c.slot),upper(c.slot),
+                           case when exists(select from teaching_sessions t where t.tenant_id=c.tenant_id and t.closure_id=c.id)
+                                then 'SCHEDULED' else 'CLOSED' end
                     from resource_closures c join resources r on (r.tenant_id,r.id)=(c.tenant_id,c.resource_id)
                     where c.tenant_id=:tenant and r.status='ACTIVE' and c.restored_at is null
                       and c.slot && tstzrange(:fromAt,:toAt,'[)')

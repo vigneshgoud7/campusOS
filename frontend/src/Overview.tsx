@@ -1,6 +1,7 @@
 import { date, useRemote, type Campus, type Overview as OverviewData, type Profile, type View, type WorkspaceApi } from './operations'
 import { Badge, Chart, Empty, Icon, type IconName } from './ui'
 import { Content, type Navigate } from './Planning'
+import { AttendanceSummary } from './Attendance'
 
 type DashboardProps = { data: OverviewData; profile: Profile }
 type SummaryItem = {
@@ -145,6 +146,7 @@ export function Overview({api,profile,campuses,navigate}:{
       </button>}
     </header>
     <QuickActions profile={profile}/>
+    {profile.roles.includes('STUDENT')&&<AttendanceSummary api={api}/>}
     <Content remote={overview}>{data && <>
       <Summary data={data} profile={profile}/>
       <div className="overview-grid">

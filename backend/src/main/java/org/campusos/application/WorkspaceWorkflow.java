@@ -42,15 +42,23 @@ class WorkspaceWorkflow {
     record Publish(long version) {}
     record Template(UUID id, String name, UUID departmentId, long number, boolean bookingOnly, List<String> reviewSteps) {}
     @Schema(name = "WorkspaceSubmission")
-    record Submission(UUID workflowId, String title, String purpose, UUID resourceId, OffsetDateTime startAt, OffsetDateTime endAt) {}
-    record Snapshot(String title, String purpose) {}
+    record Submission(UUID workflowId, String title, String purpose, UUID resourceId, OffsetDateTime startAt,
+                      OffsetDateTime endAt,
+                      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                      BookingDetails booking) {}
+    enum BookingKind { CLASS, PRACTICAL, EXAM, EVENT }
+    record BookingDetails(BookingKind kind, String course, UUID sectionId, Integer attendees) {}
+    record SectionOption(UUID id, String label) {}
+    record Snapshot(String title, String purpose, BookingDetails booking, String sectionLabel) {}
     record Clarification(String purpose) {}
     record Outcome(UUID id, String state) {}
     record RequestItem(UUID id, String title, String workflowName, long workflowVersion, String state, OffsetDateTime submittedAt,
                        String resourceName, OffsetDateTime startAt, OffsetDateTime endAt, boolean cancellable) {}
-    record RequestDetail(RequestItem request, String purpose, List<WorkspaceActivity.Event> timeline) {}
+    record RequestDetail(RequestItem request, String purpose, List<WorkspaceActivity.Event> timeline,
+                         BookingDetails booking, String sectionLabel) {}
     record Task(UUID id, UUID requestId, String title, String purpose, String stage, String resourceName,
-                String requesterName, OffsetDateTime startAt, OffsetDateTime endAt, long version, OffsetDateTime dueAt) {}
+                String requesterName, OffsetDateTime startAt, OffsetDateTime endAt, long version, OffsetDateTime dueAt,
+                String bookingKind, String course, String sectionLabel, Integer attendees, Long capacity) {}
     record Decision(long version, String outcome, String reason) {}
     private record Publication(UUID id, UUID departmentId, String graph, boolean bookingOnly) {}
     private static final String BOOKING_ONLY = """
@@ -195,11 +203,51 @@ class WorkspaceWorkflow {
         return reviewer;
     }
 
+    List<SectionOption> sections(WorkspaceAccess actor, UUID resourceId) {
+        var resource = catalog.resource(actor,resourceId);
+        UUID dept = resource.departmentId();
+        if (dept == null || !"ACTIVE".equals(resource.status())) return List.of();
+        boolean staff = actor.managesResource(resource.campusId(),dept,resource.laboratoryId())
+                || actor.can("FACULTY",resource.campusId(),dept,resource.laboratoryId())
+                || actor.can("HOD",resource.campusId(),dept,resource.laboratoryId());
+        if (!staff && !actor.can("STUDENT",resource.campusId(),dept,resource.laboratoryId())) return List.of();
+        return db.sql("""
+                select s.id, concat(p.name,' / ',b.name,' / ',y.name,' / ',s.name,' · Semester ',y.semester) as label
+                from academic_units s
+                join academic_units y on (y.tenant_id,y.id)=(s.tenant_id,s.parent_id)
+                join academic_units b on (b.tenant_id,b.id)=(y.tenant_id,y.parent_id)
+                join academic_units p on (p.tenant_id,p.id)=(b.tenant_id,b.parent_id)
+                where s.tenant_id=? and s.department_id=? and s.kind='SECTION'
+                  and (? or exists (select from academic_enrolments e where e.tenant_id=s.tenant_id
+                    and e.department_id=s.department_id and e.section_id=s.id and e.student_id=?))
+                order by label,s.id
+                """).params(actor.tenant(),dept,staff,actor.member()).query(SectionOption.class).list();
+    }
+
+    private Snapshot snapshot(WorkspaceAccess actor, Submission edit, String title, String purpose) {
+        BookingDetails input = edit.booking();
+        if (input==null) return new Snapshot(title,purpose,null,null);
+        if (input.kind()==null || edit.resourceId()==null) throw invalid("Choose an activity and a venue.");
+        var venue = catalog.detail(actor,edit.resourceId());
+        if (!Set.of("ROOM","LAB","HALL","SPORTS").contains(venue.type()))
+            throw invalid("Choose a venue for this activity.");
+        if (input.attendees()==null || input.attendees()<1 || input.attendees()>venue.capacity())
+            throw invalid("Expected attendance must be between 1 and " + venue.capacity() + ".");
+        String course = input.kind()==BookingKind.EVENT ? null : required(input.course(),120,"Course");
+        String section = null;
+        if (input.sectionId()!=null) {
+            section = sections(actor,venue.id()).stream().filter(s -> s.id().equals(input.sectionId()))
+                    .findFirst().orElseThrow(WorkspaceAccess::forbidden).label();
+        }
+        return new Snapshot(title,purpose,new BookingDetails(input.kind(),course,input.sectionId(),input.attendees()),section);
+    }
+
     Outcome submit(WorkspaceAccess actor, Submission edit, String key) {
         String title = required(edit.title(), 160, "Request title");
         String purpose = required(edit.purpose(), 2000, "Purpose");
         if (edit.workflowId() == null) throw invalid("Choose a published workflow.");
         String requestKey = required(key, 100, "Idempotency key");
+        // Keep pre-upgrade keys replayable for submissions without the optional fields.
         String fingerprint = json.writeValueAsString(edit);
         int claim = db.sql("""
                 insert into idempotency_records(tenant_id,actor_id,operation,client_key,fingerprint,expires_at)
@@ -240,6 +288,7 @@ class WorkspaceWorkflow {
                 """).params(actor.tenant(),scope.department()).query(Boolean.class).single()) {
             throw conflict("This department is closed to new requests.");
         }
+        var snapshot = snapshot(actor,edit,title,purpose);
         var stages = stages(publication.graph());
         if (stages == null || stages.isEmpty()) throw conflict("This workflow has no configured review stages.");
         UUID request = db.sql("""
@@ -247,7 +296,7 @@ class WorkspaceWorkflow {
                 """).params(actor.tenant(), actor.member(), publication.id()).query(UUID.class).single();
         UUID revision = db.sql("""
                 insert into request_revisions(tenant_id,request_id,number,snapshot) values (?,?,1,?::jsonb) returning id
-                """).params(actor.tenant(), request, json.writeValueAsString(new Snapshot(title, purpose))).query(UUID.class).single();
+                """).params(actor.tenant(), request, json.writeValueAsString(snapshot)).query(UUID.class).single();
         UUID instance = db.sql("""
                 insert into workflow_instances(tenant_id,request_id,state) values (?,?,'RUNNING') returning id
                 """).params(actor.tenant(), request).query(UUID.class).single();
@@ -302,7 +351,10 @@ class WorkspaceWorkflow {
         return db.sql("""
                 select t.id,n.request_id,p.snapshot->>'title' as title,p.snapshot->>'purpose' as purpose,
                        n.evaluation->>'label' as stage,s.name as resource_name,t.version,t.due_at,
-                       m.display_name as requester_name,lower(b.requested_slot) as start_at,upper(b.requested_slot) as end_at
+                       m.display_name as requester_name,lower(b.requested_slot) as start_at,upper(b.requested_slot) as end_at,
+                       p.snapshot->'booking'->>'kind' as booking_kind,p.snapshot->'booking'->>'course' as course,
+                       p.snapshot->>'sectionLabel' as section_label,(p.snapshot->'booking'->>'attendees')::integer as attendees,
+                       s.capacity
                 from approval_tasks t join node_executions n on (n.tenant_id,n.id)=(t.tenant_id,t.execution_id)
                 join request_revisions p on (p.tenant_id,p.id)=(n.tenant_id,n.revision_id)
                 join requests r on (r.tenant_id,r.id)=(n.tenant_id,n.request_id)
@@ -404,6 +456,22 @@ class WorkspaceWorkflow {
     }
 
     private String allocate(WorkspaceAccess actor, Execution row) {
+        Timetable.lock(db,actor.tenant());
+        boolean scheduled=db.sql("""
+                select exists(select from teaching_sessions t
+                    join resource_closures h on (h.tenant_id,h.id)=(t.tenant_id,t.closure_id)
+                    join reservations b on b.tenant_id=t.tenant_id and b.id=?
+                    join request_revisions p on p.tenant_id=t.tenant_id and p.id=?
+                    where t.tenant_id=? and h.restored_at is null and h.slot && b.requested_slot
+                      and (t.faculty_id=? or t.section_id::text=p.snapshot->'booking'->>'sectionId'))
+                """).params(row.reservationId(),row.revisionId(),actor.tenant(),row.requesterId()).query(Boolean.class).single();
+        if (scheduled) throw conflict("The faculty member or section has a scheduled class at this time. Choose another time.");
+        boolean fits = db.sql("""
+                select coalesce((p.snapshot->'booking'->>'attendees')::integer,1)<=s.capacity
+                from resources s join request_revisions p on p.tenant_id=s.tenant_id
+                where s.tenant_id=? and s.id=? and p.id=? for update of s
+                """).params(actor.tenant(),row.resourceId(),row.revisionId()).query(Boolean.class).single();
+        if (!fits) throw conflict("The venue capacity has changed. Return or reject this request and ask for another venue.");
         boolean allocated = db.sql("select allocate_reservation(?,?)").params(actor.tenant(), row.reservationId())
                 .query(Boolean.class).single();
         return allocated ? "CONFIRMED" : "ALLOCATION_CONFLICT";
@@ -440,10 +508,10 @@ class WorkspaceWorkflow {
                  and r.id=:id and r.requester_id=:member
                 """).param("tenant", actor.tenant()).param("member", actor.member()).param("id", id)
                 .query(RequestItem.class).optional().orElseThrow(WorkspaceAccess::notFound);
-        String purpose = db.sql("""
-                select snapshot->>'purpose' from request_revisions where tenant_id=? and request_id=? order by number desc limit 1
-                """).params(actor.tenant(), id).query(String.class).single();
-        return new RequestDetail(item, purpose, activity.timeline(actor, id));
+        var snapshot = db.sql("""
+                select snapshot::text from request_revisions where tenant_id=? and request_id=? order by number desc limit 1
+                """).params(actor.tenant(), id).query((rs,n)->json.readValue(rs.getString(1),Snapshot.class)).single();
+        return new RequestDetail(item, snapshot.purpose(), activity.timeline(actor, id), snapshot.booking(), snapshot.sectionLabel());
     }
 
     Outcome resubmit(WorkspaceAccess actor, UUID id, Clarification edit) {
@@ -463,13 +531,14 @@ class WorkspaceWorkflow {
         if (row.startAt() != null && !row.startAt().isAfter(OffsetDateTime.now())) {
             throw conflict("The requested time has passed. Submit a new request with another interval.");
         }
-        String title = detail(actor, id).request().title();
+        var previous = detail(actor,id);
+        String title = previous.request().title();
         var scope = scope(actor, row.departmentId(), row.resourceId() == null ? null : catalog.resource(actor, row.resourceId()));
         var stages = stages(row.graph());
         UUID revision = db.sql("""
                 insert into request_revisions(tenant_id,request_id,number,snapshot)
                 select ?,?,max(number)+1,?::jsonb from request_revisions where tenant_id=? and request_id=? returning id
-                """).params(actor.tenant(), id, json.writeValueAsString(new Snapshot(title, purpose)), actor.tenant(), id)
+                """).params(actor.tenant(), id, json.writeValueAsString(new Snapshot(title, purpose, previous.booking(), previous.sectionLabel())), actor.tenant(), id)
                 .query(UUID.class).single();
         db.sql("update requests set state='IN_REVIEW',version=version+1 where tenant_id=? and id=?")
                 .params(actor.tenant(), id).update();

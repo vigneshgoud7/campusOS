@@ -170,7 +170,7 @@ test('workspace persists decisions, reports authoritative conflicts, and loads s
     await ticket.getByRole('button',{name:'Apply change'}).click()
     await expect(ticket.getByText('Triaged',{exact:true}).first()).toBeVisible()
     await ticket.getByLabel('Change status').selectOption('ASSIGNED')
-    await ticket.getByLabel('Technician').selectOption(requester)
+    await ticket.getByRole('combobox',{name:'Technician',exact:true}).selectOption(requester)
     await ticket.getByRole('button',{name:'Apply change'}).click()
     await expect(ticket.getByText('Assigned',{exact:true}).first()).toBeVisible()
 

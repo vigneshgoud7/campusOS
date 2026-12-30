@@ -1,0 +1,32 @@
+.week-tools, .week-tools .toolbar {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  max-width:100%;
+}
+.week-tools { justify-content:space-between; padding:16px }
+.week-tools .toolbar { margin:0; padding:0 }
+.week-tools input, .week-tools select { width:auto; max-width:min(100%, 240px) }
+.lesson {
+  display:grid;
+  grid-template-columns: minmax(150px,1fr) 2fr 1.5fr auto;
+  gap:16px;
+  align-items:center;
+  padding:18px 20px;
+  overflow-wrap:anywhere;
+}
+.lesson + .lesson { border-top:1px solid var(--line) }
+.lesson-divider { border-top:1px solid var(--line); padding-top:16px }
+.lesson small { display:block; color:var(--muted); margin-top:5px }
+.lesson-warning { color:var(--orange-ink); grid-column:1/-1; order:2 }
+.skip-dates { display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:10px; margin-top:12px }
+.review-path:has(.skip-dates) summary { cursor:pointer }
+@media(max-width:850px) {
+  .lesson { grid-template-columns:1fr 1fr }
+}
+@media(max-width:550px) {
+  .week-tools .toolbar { gap:4px; font-size:13px }
+  .week-tools select, .week-tools input { width:100%; max-width:100% }
+  .lesson { grid-template-columns:1fr; gap:10px }
+}

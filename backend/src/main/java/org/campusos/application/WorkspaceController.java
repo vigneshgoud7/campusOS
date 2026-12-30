@@ -28,9 +28,18 @@ class WorkspaceController {
     private final WorkspaceMaintenance maintenance;
     private final WorkspaceWorkflow workflow;
     private final WorkspaceActivity activity;
+    private final Timetable timetable;
+    private final SubjectDesk subjects;
+    private final PersonalProfiles personal;
+    private final Attendance attendance;
 
     WorkspaceController(TransactionTemplate transactions, InstitutionAccess identity, JdbcClient db, WorkspaceCatalog catalog,
-                        WorkspaceMaintenance maintenance, WorkspaceWorkflow workflow, WorkspaceActivity activity) {
+                        WorkspaceMaintenance maintenance, WorkspaceWorkflow workflow, WorkspaceActivity activity, Timetable timetable,
+                        SubjectDesk subjects, PersonalProfiles personal,Attendance attendance) {
+        this.attendance=attendance;
+        this.personal=personal;
+        this.subjects=subjects;
+        this.timetable = timetable;
         this.transactions = transactions;
         this.identity = identity;
         this.db = db;
@@ -63,6 +72,18 @@ class WorkspaceController {
     @GetMapping("/profile")
     WorkspaceActivity.Profile profile(@AuthenticationPrincipal OidcUser user,HttpSession session,@RequestHeader("X-Institution-Id") UUID tenant) {
         return scoped(user,session,tenant,activity::profile);
+    }
+
+    @GetMapping("/profile/details")
+    PersonalProfiles.CollegeProfile ownDetails(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant) {
+        return scoped(user,session,tenant,personal::read);
+    }
+
+    @PutMapping("/profile/details")
+    PersonalProfiles.CollegeProfile saveOwnDetails(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@RequestBody PersonalProfiles.PersonalDetails edit) {
+        return scoped(user,session,tenant,a->personal.save(a,edit));
     }
 
     @PutMapping("/profile")
@@ -275,6 +296,78 @@ class WorkspaceController {
     long publish(@AuthenticationPrincipal OidcUser user,HttpSession session,@RequestHeader("X-Institution-Id") UUID tenant,
                  @PathVariable UUID id,@RequestBody WorkspaceWorkflow.Publish input) {
         return scoped(user,session,tenant,a -> workflow.publish(a,id,input));
+    }
+
+    @GetMapping("/subjects")
+    SubjectDesk.SubjectDirectory subjects(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant) {
+        return scoped(user,session,tenant,subjects::directory);
+    }
+
+    @GetMapping("/subjects/{id}/roster")
+    List<String> roster(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@PathVariable UUID id) {
+        return scoped(user,session,tenant,a->subjects.roster(a,id));
+    }
+
+    @PostMapping("/subjects")
+    UUID allocateSubject(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@RequestBody SubjectDesk.SubjectAllocation edit) {
+        return scoped(user,session,tenant,a->subjects.allocate(a,edit));
+    }
+
+    @PostMapping("/subjects/{id}")
+    UUID changeSubject(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@PathVariable UUID id,@RequestBody SubjectDesk.SubjectChange edit) {
+        return scoped(user,session,tenant,a->subjects.change(a,id,edit));
+    }
+
+    @GetMapping("/attendance")
+    List<Attendance.AttendanceTotal> attendanceTotals(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant) {
+        return scoped(user,session,tenant,attendance::totals);
+    }
+
+    @GetMapping("/timetable/{id}/attendance")
+    Attendance.Register attendanceRegister(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@PathVariable UUID id) {
+        return scoped(user,session,tenant,a->attendance.read(a,id));
+    }
+
+    @PutMapping("/timetable/{id}/attendance")
+    Attendance.Register recordAttendance(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@PathVariable UUID id,@RequestBody Attendance.AttendanceEdit edit) {
+        return scoped(user,session,tenant,a->attendance.save(a,id,edit));
+    }
+
+    @GetMapping("/timetable")
+    Timetable.Week teachingWeek(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@RequestParam java.time.LocalDate start) {
+        return scoped(user,session,tenant,a -> timetable.week(a,start));
+    }
+
+    @GetMapping("/timetable/options")
+    Timetable.TeachingOptions teachingOptions(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@RequestParam UUID departmentId) {
+        return scoped(user,session,tenant,a -> timetable.options(a,departmentId));
+    }
+
+    @PostMapping("/timetable")
+    int publishLessons(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@RequestBody Timetable.SessionEdit edit) {
+        return scoped(user,session,tenant,a -> timetable.publish(a,edit));
+    }
+
+    @PostMapping("/timetable/{id}/cancel")
+    int cancelLessons(@AuthenticationPrincipal OidcUser user,HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant,@PathVariable UUID id,@RequestParam(defaultValue="false") boolean remaining) {
+        return scoped(user,session,tenant,a -> timetable.cancel(a,id,remaining));
+    }
+
+    @GetMapping("/booking-sections")
+    List<WorkspaceWorkflow.SectionOption> bookingSections(@AuthenticationPrincipal OidcUser user, HttpSession session,
+            @RequestHeader("X-Institution-Id") UUID tenant, @RequestParam UUID resourceId) {
+        return scoped(user,session,tenant,a -> workflow.sections(a,resourceId));
     }
 
     @GetMapping("/templates")

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { PersonalProfile } from './PersonalProfile'
 import { date, useRemote, words, type Analytics, type Definition, type Department, type Event, type Inbox, type Metric, type Profile, type Stage, type Theme, type WorkspaceApi } from './operations'
 import { Badge, Chart, Dialog, Empty, ErrorState, Icon, initials, PageTitle, Panel, type IconName } from './ui'
 import { Content, SearchField, useCommand, type Navigate } from './Planning'
@@ -140,11 +141,13 @@ function WorkflowEditor({api,item,reloading,saved,refresh}:{api:WorkspaceApi;ite
   </Panel>
 }
 
-export function Settings({profile,theme,setTheme,signOut,institution}:{profile:Profile;theme:Theme;setTheme:(theme:Theme)=>Promise<void>;signOut:React.ReactNode;institution:string}) {
+export function Settings({api,profile,theme,setTheme,signOut,institution}:{api:WorkspaceApi;profile:Profile;theme:Theme;setTheme:(theme:Theme)=>Promise<void>;signOut:React.ReactNode;institution:string}) {
   const command=useCommand()
+  const academic=profile.roles.some(role=>['STUDENT','FACULTY','HOD'].includes(role))
   const modes:[Theme,IconName,string][]=[['SYSTEM','monitor','Use your device preference'],['LIGHT','sun','Light workspace'],['DARK','moon','Dark workspace']]
   return <>
-    <PageTitle title="Profile & settings" description="Manage your workspace appearance and account session."/>
+    <PageTitle title="Profile & settings" description={academic?'Manage your details for '+institution+'.':'Manage your workspace appearance and account session.'}/>
+    {academic&&<PersonalProfile key={profile.memberId} api={api} profile={profile}/>}
     <div className="settings-grid"><Panel title="Your profile"><div className="profile-detail"><span className="avatar large">{initials(profile.displayName)}</span><div><h3>{profile.displayName}</h3><p>{institution}</p></div></div>
       <div className="profile-roles">{(profile.roles.length?profile.roles:['MEMBER']).map(role=><Badge key={role} state={role}/>)}</div><div className="panel-actions">{signOut}</div></Panel>
       <Panel title="Appearance" subtitle="Choose how CampusOS looks in this institution."><div className="theme-options">{modes.map(([mode,icon,description])=><button disabled={command.busy} aria-pressed={theme===mode} onClick={()=>void command.run(()=>setTheme(mode))} key={mode}><Icon name={icon}/><strong>{words(mode)}</strong><small>{description}</small>{theme===mode && <Icon name="check" size={17}/>}</button>)}</div>{command.error && <ErrorState message={command.error}/>}</Panel></div>

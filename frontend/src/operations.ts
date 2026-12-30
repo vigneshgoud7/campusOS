@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export type Theme = 'SYSTEM' | 'LIGHT' | 'DARK'
-export type View = 'overview' | 'calendar' | 'requests' | 'approvals' | 'maintenance' | 'resources' | 'analytics' | 'audit' | 'workflows' | 'notifications' | 'settings' | 'administration' | 'graph-workflows' | 'resource-policies' | 'maintenance-outages'
+export type View = 'subjects' | 'timetable' | 'overview' | 'calendar' | 'requests' | 'approvals' | 'maintenance' | 'resources' | 'analytics' | 'audit' | 'workflows' | 'notifications' | 'settings' | 'administration' | 'graph-workflows' | 'resource-policies' | 'maintenance-outages'
 export type Profile = {memberId:string; resourceCreationCampuses:string[]; displayName: string; theme: Theme; roles: string[]; views: View[]}
 export type Campus = {id: string; name: string}
 export type Day = {day: string; count: number}
@@ -13,13 +13,14 @@ export type RequestItem = {
   id: string; title: string; workflowName: string; workflowVersion: number; state: string; submittedAt: string;
   resourceName?: string; startAt?: string; endAt?: string; cancellable: boolean
 }
-export type RequestDetail = {request: RequestItem; purpose: string; timeline: Event[]}
-export type Task = {id: string; requestId: string; title: string; purpose: string; stage: string; resourceName?: string; requesterName: string; startAt?: string; endAt?: string; version: number; dueAt?: string}
+export type BookingDetails = {kind:string; attendees:number; course?:string; sectionId?:string}
+export type RequestDetail = {request: RequestItem; purpose: string; timeline: Event[]; booking?:BookingDetails; sectionLabel?:string}
+export type Task = {id: string; requestId: string; title: string; purpose: string; stage: string; resourceName?: string; requesterName: string; startAt?: string; endAt?: string; version: number; dueAt?: string; bookingKind?:string; course?:string; sectionLabel?:string; attendees?:number; capacity?:number}
 export type Resource = {
   id: string; name: string; type: string; campusName: string; campusId: string; departmentId?: string;
   capacity: number; status: string; version: number; editable: boolean; workspaceWorkflowId?: string
 }
-export type CalendarEntry = {id: string; resourceId: string; resourceName: string; startAt: string; endAt?: string; state: 'CONFIRMED' | 'CLOSED'}
+export type CalendarEntry = {id: string; resourceId: string; resourceName: string; startAt: string; endAt?: string; state: 'CONFIRMED' | 'CLOSED' | 'SCHEDULED'}
 export type Ticket = {
   id: string; campusId: string; campusName: string; resourceId?: string; resourceName?: string; location?: string;
   category: string; description: string; priority: string; state: string; assigneeId?:string; reporterId:string; assigneeName?: string; dueAt?: string;

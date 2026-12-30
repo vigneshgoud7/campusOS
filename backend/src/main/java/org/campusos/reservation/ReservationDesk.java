@@ -101,7 +101,9 @@ public class ReservationDesk {
         return db.sql("""
                 select kind,greatest(lower(slot),:start) as start,least(upper(slot),:end) as end from
                   (select 'BOOKED' as kind,slot from allocations where tenant_id=:tenant and resource_id=:resource and active
-                   union all select 'OUTAGE',slot from resource_closures where tenant_id=:tenant and resource_id=:resource and restored_at is null) entries
+                   union all select case when exists(select from teaching_sessions t
+                       where t.tenant_id=c.tenant_id and t.closure_id=c.id) then 'BOOKED' else 'OUTAGE' end,slot
+                   from resource_closures c where c.tenant_id=:tenant and c.resource_id=:resource and c.restored_at is null) entries
                 where slot && tstzrange(:start,:end,'[)') order by start,kind
                 """).param("start",from).param("end",until).param("tenant",tenant).param("resource",resource).query(Busy.class).list();
     }

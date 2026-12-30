@@ -2,6 +2,44 @@
 
 **Phases 1 through 7 approved. Phase 8 is ready for review.**
 
+## Phases 11.10–11.13 — bulk enrolment and attendance
+
+V17 adds college-scoped CSV onboarding for new members. Institution administrators can preview a file, download row errors, explicitly confirm HOD grants and cancel pending invitations. A matching verified Keycloak login within 30 days activates a membership, role and optional section in one transaction. Importing never creates a Keycloak password, sends an email or changes an existing membership. Colleges must provision their own identity provider accounts. College IDs are unique within the college and appear in personal profiles and class registers.
+
+V18 adds subject links to new timetable sessions and records section changes from migration onwards. Existing enrolments are backfilled at migration time. Schedulers choose a current subject to fill the instructor and section automatically. Unlinked sessions and examinations do not count. Faculty use Timetable after class starts. Each class or practical counts once. Registers can be saved as drafts. Submission freezes the correction deadline at 24 hours from first submission. A saved register retains its class list. Students see their own submitted counts and weighted overall percentage for the current semester on Overview. Reassigning or archiving a subject stops the former instructor from opening that register. Review future sessions separately.
+
+Configurable weighting, attendance appeals, HOD reports, direct identity-provider provisioning, invitation delivery and native XLSX upload remain future work.
+
+## Phase 11.9 — self-service profiles
+
+Students, faculty and department heads can edit their own preferred name, contact email, phone and academic interests in Profile & settings. These optional details are specific to their college membership. The contact email is unverified and has no effect on login, recovery or notification delivery. Registered identity, role grants, home campus, department and section placement remain managed by the college. Current enrolments supply the student’s section, advisor, academic year and semester.
+
+V16 stores private fields separately from faculty office location and hours. Office details are shared only when an instructor opts in and the viewer is enrolled in a current subject taught by that instructor. Private fields are excluded from audit labels and subject responses. The profile endpoint derives ownership from the signed-in membership. Database policies enforce the same boundary and revisions prevent stale saves.
+
+## Phase 11.8 — subjects and faculty allocation
+
+V15 stores section-specific subject offerings for the batch's current academic year and semester. Department heads allocate subjects, change instructors and archive offerings in Subjects. Active subject codes are unique per section and term. Changes are audited and notify the instructors. A faculty grant alone permits viewing only assigned subjects and their current class lists. Students see subjects for their enrolled sections. Administrators manage Student enrolment, which places students into sections. Administrative privileges alone do not grant access to class lists.
+
+Timetable sessions and subject allocations remain independent. Changing the instructor or archiving a subject leaves existing room holds and teaching sessions intact. Check Timetable separately. The class list reflects current enrolment. It is unsuitable for reconstructing historical attendance. Individual electives, course materials, coursework submission, attendance and marks remain future work.
+
+## Phase 11.7 — teaching timetable
+
+V14 adds tenant-isolated teaching sessions. HODs and administrators can publish classes, practicals and exams in their scope. A single series covers one section, instructor, room and weekday for up to 26 weeks. The scheduler selects holiday exceptions manually. Publishing runs in a single transaction and checks room capacity against current enrolment, other bookings, closures and timetable conflicts. The room is reserved immediately. Final workspace allocation also checks the timetable.
+
+Students see their current section and faculty see their teaching assignments. Moving a student to a new section changes their visible timetable, including past weeks. Faculty receive inbox updates. Schedulers can cancel a future session or the remaining series. To reschedule, cancel and publish again.
+
+### Planned student records
+
+For exams, configure assessments, maximum marks and grading rules per college. Separate draft entry, review and release. Students should see only their own published results. Cover cross-college access, role revocation and corrections with automated tests before release.
+
+## Phase 11.6 — academic and event bookings
+
+The workspace request form supports classes, lab practicals, examinations and events with attendance and an optional class section. The server limits section choices to the resource department and active grants. Students see their own enrolled section. Submission captures the section label and semester in the request revision so clarification and later academic edits preserve the original context.
+
+The form checks calendar entries and suggests up to three same-type venues on the same campus. A suggestion can change the approval route. No slot is held while a request is pending. For structured bookings the server checks expected headcount at submission and again under the resource lock during final allocation. Recurring teaching sessions use the timetable.
+
+See the [manual role tests](docs/ROLE_TESTING.md). Browser coverage includes a capacity reduction during review, clarification and resubmission, unauthorized sections, a switch to another lab, and the repair lifecycle.
+
 ## Phase 11.4 — college-defined academic structure
 
 V13 adds three tenant-isolated tables for department settings, academic units and current enrolments. The [academic setup guide](README.md#configure-your-own-college) describes the administrator workflow. Campus administrators manage the programme, branch, batch, section and student assignments within their scope. Institution administrators can designate a department head and configure role-specific staged booking policies. Review assignment checks current grants and excludes the requester. Changes apply to new tasks. Automatic reassignment of pending tasks and cross-department approval chains remain future work.

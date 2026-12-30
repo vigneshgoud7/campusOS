@@ -34,6 +34,8 @@ class WorkspaceActivity {
                 "maintenance", "resources", "notifications", "settings", "graph-workflows", "resource-policies", "maintenance-outages"));
         if (actor.has("FACULTY", "HOD", "CAMPUS_ADMIN", "RESOURCE_MANAGER", "INSTITUTION_ADMIN")) views.add("approvals");
         if (actor.institutionAdmin()) views.add("workflows");
+        if (actor.has("STUDENT","FACULTY","HOD")) views.add("subjects");
+        if (actor.has("STUDENT","FACULTY","HOD","CAMPUS_ADMIN","INSTITUTION_ADMIN")) views.add("timetable");
         if (actor.fullAudit() || !actor.auditCampuses().isEmpty()) {
             views.add("analytics");
             views.add("audit");

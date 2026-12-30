@@ -63,6 +63,7 @@ export function Requests({api,id,navigate}:{api:WorkspaceApi;id?:string;navigate
       <Content remote={detail}>{item && <div className="detail">
         <div className="detail-meta"><Badge state={item.state}/><span>{item.workflowName} · v{item.workflowVersion}</span>{item.resourceName && <span>{item.resourceName}</span>}</div>
         {item.startAt && <p className="inline-info"><Icon name="calendar" size={17}/>{date(item.startAt)} – {date(item.endAt)}</p>}
+        {detail.data?.booking && <BookingSummary {...detail.data.booking} section={detail.data.sectionLabel}/>}
         <p className="body-copy">{detail.data?.purpose}</p>
         <h3>Tracking timeline</h3>
         <ol className="timeline">{detail.data?.timeline.map(event=><li key={event.id}><span className="timeline-dot"><Icon name="check" size={13}/></span><div><strong>{words(event.action)}</strong><p>{event.label}</p><small>{date(event.occurredAt)}{event.actorName?' · '+event.actorName:''}</small></div></li>)}</ol>
@@ -83,12 +84,46 @@ export function Requests({api,id,navigate}:{api:WorkspaceApi;id?:string;navigate
   </>
 }
 
+const activities:Record<string,string> = {CLASS:'Class',PRACTICAL:'Lab practical',EXAM:'Examination',EVENT:'Event or workshop'}
+
+function BookingSummary({kind,course,section,attendees,capacity}:{
+  kind:string; course?:string; section?:string; attendees:number; capacity?:number
+}) {
+  return <div className="review-path">
+    <strong>{[activities[kind],course].filter(Boolean).join(' · ')}</strong>
+    {section && <p>{section}</p>}
+    <p>Expected attendance {attendees}{capacity!=null && ' · Current capacity '+capacity}</p>
+    {capacity!=null && attendees>capacity && <p role="alert">Attendance now exceeds capacity. Ask for a different venue.</p>}
+  </div>
+}
+
 function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:string;close:()=>void;submitted:(result:Outcome)=>void}) {
   const templates=useRemote<Template[]>(api,'/templates')
   const resources=useRemote<Resource[]>(api,'/resources')
   const [resourceId,setResourceId]=useState(preset ?? '')
   const [selected,setSelected]=useState('')
   const chosen=resources.data?.find(resource=>resource.id===resourceId)
+  const [kind,setKind]=useState('')
+  const [attendance,setAttendance]=useState('')
+  const [start,setStart]=useState('')
+  const [end,setEnd]=useState('')
+  const venue=chosen && ['ROOM','LAB','HALL','SPORTS'].includes(chosen.type)
+  const activity=venue ? kind : ''
+  const tooSmall=!!activity && Number(attendance)>chosen!.capacity
+  const sections=useRemote<{id:string;label:string}[]>(api,activity && chosen?.departmentId ?
+    '/booking-sections?resourceId='+resourceId : null)
+  const from=new Date(start), to=new Date(end)
+  const interval=resourceId && to>from && to.getTime()-from.getTime()<=86400000
+  const calendar=useRemote<CalendarEntry[]>(api,interval ?
+    '/calendar?'+new URLSearchParams({from:from.toISOString(),to:to.toISOString()}) : null,30000)
+  const occupied=new Set(calendar.data?.map(item=>item.resourceId))
+  const blocked=occupied.has(resourceId)
+  const alternatives=resources.data?.filter(r=>r.id!==resourceId && r.status==='ACTIVE' && r.type===chosen?.type &&
+    r.campusId===chosen.campusId && r.capacity>=Number(attendance) && !occupied.has(r.id)).slice(0,3)
+  function choose(id:string) {
+    setResourceId(id);setSelected('')
+    if (!id || resources.data?.find(r=>r.id===id)?.type==='EQUIPMENT') {setKind('');setAttendance('')}
+  }
   const action=useCommand()
   const attempt=useRef<{body:string;key:string} | undefined>(undefined)
   const requiredWorkflow = chosen?.workspaceWorkflowId
@@ -102,6 +137,7 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
     const data=new FormData(event.currentTarget)
     void action.run(async()=>{
       const body={workflowId:requiredWorkflow || value(data,'workflow'),title:value(data,'title'),purpose:value(data,'purpose'),
+        booking:activity?{kind:activity,attendees:Number(attendance),course:value(data,'course')||undefined,sectionId:value(data,'section')||undefined}:undefined,
         resourceId:resourceId || undefined,startAt:resourceId?dateValue(data.get('start')):undefined,endAt:resourceId?dateValue(data.get('end')):undefined}
       if (body.startAt && body.endAt && new Date(body.endAt)<=new Date(body.startAt)) throw new Error('The end time must follow the start time.')
       const serialized=JSON.stringify(body)
@@ -114,8 +150,34 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
       {!templates.data?.length ? <Empty icon="workflows" title="No published workflows" description="An institution administrator needs to publish a workflow before you can submit a request."/> :
       <form className="form" onSubmit={submit}>
         <label>Request title<input name="title" required maxLength={160} placeholder="e.g. Robotics lab practice" autoFocus/></label>
-        <label>Resource <small>Optional</small><select value={resourceId} onChange={e=>{setResourceId(e.target.value);setSelected('')}}><option value="">No resource needed</option>{resources.data?.filter(item=>item.status==='ACTIVE').map(item=><option value={item.id} key={item.id}>{item.name} · {item.campusName}</option>)}</select></label>
+        <label>Resource <small>Optional</small><select value={resourceId} onChange={e=>choose(e.target.value)}><option value="">No resource needed</option>{resources.data?.filter(item=>item.status==='ACTIVE').map(item=><option value={item.id} key={item.id}>{item.name} · {item.campusName}</option>)}</select></label>
         {chosen && <p className="field-hint">{chosen.campusName} · {words(chosen.type)} · Capacity {chosen.capacity}</p>}
+        {venue && <div className="input-grid">
+          <label>Booking type<select value={kind} onChange={e=>{setKind(e.target.value);if(!e.target.value)setAttendance('')}}>
+            <option value="">General booking</option>
+            {Object.entries(activities).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select></label>
+          {activity && <label>Expected attendance<input type="number" required min={1} max={chosen.capacity} value={attendance} onChange={e=>setAttendance(e.target.value)}/></label>}
+        </div>}
+        {activity && activity!=='EVENT' && <label>Course<input name="course" placeholder="e.g. CS301 · Database systems" required maxLength={120}/></label>}
+        {activity && !!sections.data?.length && <label>Class section (optional)<select key={resourceId} name="section">
+          <option value="">No specific section</option>
+          {sections.data.map(section=><option key={section.id} value={section.id}>{section.label}</option>)}
+        </select></label>}
+        {sections.error && <ErrorState message={sections.error} retry={sections.reload}/>}
+        {resourceId && <><div className="input-grid">
+          <label>Starts<input type="datetime-local" name="start" required value={start} onChange={e=>setStart(e.target.value)}/></label>
+          <label>Ends<input type="datetime-local" name="end" required value={end} onChange={e=>setEnd(e.target.value)}/></label>
+        </div><p className="field-hint">Time zone {Intl.DateTimeFormat().resolvedOptions().timeZone}</p></>}
+        {calendar.error && <ErrorState message={calendar.error} retry={calendar.reload}/>}
+        {(tooSmall || blocked) && <div className="review-path" role="alert">
+          <strong>{tooSmall?'Expected attendance exceeds capacity.':'This time overlaps a confirmed booking or closure.'}</strong>
+          {alternatives?.length && !calendar.error && (calendar.data?.length??0)<1000 ?
+            <><p>Other options on this campus</p><div className="toolbar">{alternatives.map(r=>
+              <button className="button secondary" type="button" key={r.id} onClick={()=>choose(r.id)}>{r.name} · {r.capacity}</button>)}</div></> :
+            <p>Choose another resource or time.</p>}
+          {blocked && <button className="button secondary" type="button" onClick={calendar.reload}>Check again</button>}
+        </div>}
         <label>Approval workflow
           <select name="workflow" required disabled={!!requiredWorkflow} value={requiredWorkflow || selected}
             onChange={e=>setSelected(e.target.value)}>
@@ -128,11 +190,10 @@ function RequestForm({api,preset,close,submitted}:{api:WorkspaceApi;preset?:stri
           <ol>{workflow.reviewSteps.map((step,index)=><li key={index}>{index+1}. {step}</li>)}</ol>
         </div>}
         {!available.length && <p className="inline-info"><Icon name="info"/> No published workflow matches this resource.</p>}
-        {resourceId && <><div className="input-grid"><label>Starts<input type="datetime-local" name="start" required/></label><label>Ends<input type="datetime-local" name="end" required/></label></div><p className="field-hint">Time zone {Intl.DateTimeFormat().resolvedOptions().timeZone}</p></>}
         <label>Purpose<textarea name="purpose" required maxLength={2000} rows={4} placeholder="Describe what you need and why."/></label>
         {resourceId && <p className="inline-info"><Icon name="info" size={17}/> A requested slot remains available until CampusOS confirms an allocation.</p>}
         {action.error && <ErrorState message={action.error}/>}
-        <div className="form-actions"><button className="button secondary" type="button" onClick={close}>Cancel</button><button className="button primary" disabled={action.busy||available.length===0}>{action.busy?'Submitting…':'Submit for review'}<Icon name="arrow" size={17}/></button></div>
+        <div className="form-actions"><button className="button secondary" type="button" onClick={close}>Cancel</button><button className="button primary" disabled={action.busy||available.length===0||tooSmall||blocked||calendar.loading}>{action.busy?'Submitting…':'Submit for review'}<Icon name="arrow" size={17}/></button></div>
       </form>}</Content></Content>
   </Dialog>
 }
@@ -168,6 +229,7 @@ export function Approvals({api,navigate,id}:{api:WorkspaceApi;navigate:Navigate;
         <span className="detail-meta"><Badge state="PENDING"/>{task.stage} {task.resourceName?' · '+task.resourceName:''}</span>
         <p className="body-copy">Requested by {task.requesterName}</p>
         {task.startAt && task.endAt && <p className="inline-info">{date(task.startAt)} – {date(task.endAt)} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}
+        {task.bookingKind && task.attendees && <BookingSummary kind={task.bookingKind} course={task.course} section={task.sectionLabel} attendees={task.attendees} capacity={task.capacity}/>}
         <p className="body-copy">{task.purpose}</p>
         <label>Decision<select value={outcome} onChange={e=>setOutcome(e.target.value)}><option value="APPROVE">Approve</option><option value="RETURN">Return for clarification</option><option value="REJECT">Reject</option></select></label>
         <p className="field-hint">{outcome==='RETURN'?'Explain what to change. The requester can revise and resubmit.':outcome==='REJECT'?'Explain why this request cannot go ahead. Rejection ends this review.':'Approval sends the request to its next stage or checks the final allocation.'}</p>
@@ -204,7 +266,7 @@ export function Calendar({api,navigate}:{api:WorkspaceApi;navigate:Navigate}) {
   function reset() {const now=new Date();setMonth(now);setSelected(now)}
   const confirmed=entries(new Date(selected.getFullYear(),selected.getMonth(),selected.getDate()))
   return <>
-    <PageTitle title="Resource calendar" description="See confirmed allocations and resource closures." action={<button className="button primary" onClick={()=>navigate('requests',resource?'new-'+resource:'new')}><Icon name="plus" size={17}/> Request a time slot</button>}/>
+    <PageTitle title="Resource calendar" description="See confirmed bookings, scheduled classes and resource closures." action={<button className="button primary" onClick={()=>navigate('requests',resource?'new-'+resource:'new')}><Icon name="plus" size={17}/> Request a time slot</button>}/>
     <div className="calendar-layout">
       <section className="panel calendar-panel">
         <div className="panel-head calendar-head"><h2>{date(from,{month:'long',year:'numeric'})}</h2><div className="toolbar"><button className="icon-button outlined" aria-label="Previous month" onClick={()=>changeMonth(-1)}><Icon name="chevronLeft"/></button><button className="button secondary compact" onClick={reset}>Today</button><button className="icon-button outlined" aria-label="Next month" onClick={()=>changeMonth(1)}><Icon name="chevronRight"/></button></div></div>

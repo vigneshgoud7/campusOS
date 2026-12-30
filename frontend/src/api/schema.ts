@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/v1/operations/timetable/{id}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["attendanceRegister"];
+        put: operations["recordAttendance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/profile": {
         parameters: {
             query?: never;
@@ -13,6 +29,22 @@ export interface paths {
         };
         get: operations["profile"];
         put: operations["settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/profile/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ownDetails"];
+        put: operations["saveOwnDetails"];
         post?: never;
         delete?: never;
         options?: never;
@@ -324,6 +356,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/timetable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["teachingWeek"];
+        put?: never;
+        post: operations["publishLessons"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/timetable/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelLessons"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/subjects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["subjects"];
+        put?: never;
+        post: operations["allocateSubject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/subjects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeSubject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/resources/{id}": {
         parameters: {
             query?: never;
@@ -564,6 +660,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["importHistory"];
+        put?: never;
+        post: operations["confirmImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/grants": {
         parameters: {
             query?: never;
@@ -756,6 +884,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/timetable/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["teachingOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/templates": {
         parameters: {
             query?: never;
@@ -764,6 +908,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/subjects/{id}/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["roster"];
         put?: never;
         post?: never;
         delete?: never;
@@ -900,6 +1060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/booking-sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bookingSections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/audit": {
         parameters: {
             query?: never;
@@ -908,6 +1084,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["audit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["attendanceTotals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1028,6 +1220,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["cancelImport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/grants/{id}": {
         parameters: {
             query?: never;
@@ -1048,6 +1256,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AttendanceEdit: {
+            /** Format: int32 */
+            revision?: number;
+            submit?: boolean;
+            marks?: components["schemas"]["Mark"][];
+        };
+        Mark: {
+            /** Format: uuid */
+            id?: string;
+            present?: boolean;
+        };
+        Pupil: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            collegeId?: string;
+            present?: boolean;
+        };
+        Register: {
+            /** Format: int32 */
+            revision?: number;
+            submitted?: boolean;
+            locked?: boolean;
+            pupils?: components["schemas"]["Pupil"][];
+        };
         Preferences: {
             theme?: string;
         };
@@ -1059,6 +1292,32 @@ export interface components {
             /** Format: uuid */
             memberId?: string;
             resourceCreationCampuses?: string[];
+        };
+        PersonalDetails: {
+            /** Format: int32 */
+            revision?: number;
+            preferredName?: string;
+            contactEmail?: string;
+            phone?: string;
+            interests?: string;
+            office?: string;
+            officeHours?: string;
+            shareWithClasses?: boolean;
+        };
+        CollegeProfile: {
+            details?: components["schemas"]["PersonalDetails"];
+            campus?: string;
+            departments?: string[];
+            sections?: components["schemas"]["ProfileSection"][];
+            collegeId?: string;
+        };
+        ProfileSection: {
+            department?: string;
+            section?: string;
+            academicYear?: string;
+            /** Format: int32 */
+            semester?: number;
+            advisor?: string;
         };
         DraftEdit: {
             name?: string;
@@ -1298,6 +1557,46 @@ export interface components {
             version?: number;
             stages?: components["schemas"]["Stage"][];
         };
+        SessionEdit: {
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: uuid */
+            sectionId?: string;
+            /** Format: uuid */
+            facultyId?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            course?: string;
+            kind?: string;
+            /** Format: date */
+            firstDate?: string;
+            /** Format: time-local */
+            startTime?: string;
+            /** Format: time-local */
+            endTime?: string;
+            /** Format: int32 */
+            weeks?: number;
+            skipDates?: string[];
+            /** Format: uuid */
+            offeringId?: string;
+        };
+        SubjectAllocation: {
+            /** Format: uuid */
+            departmentId?: string;
+            /** Format: uuid */
+            sectionId?: string;
+            /** Format: uuid */
+            facultyId?: string;
+            code?: string;
+            title?: string;
+        };
+        SubjectChange: {
+            /** Format: int32 */
+            revision?: number;
+            /** Format: uuid */
+            facultyId?: string;
+            archive?: boolean;
+        };
         WorkspaceResourceEdit: {
             name?: string;
             type?: string;
@@ -1308,6 +1607,15 @@ export interface components {
             status?: string;
             /** Format: int64 */
             version?: number;
+        };
+        BookingDetails: {
+            /** @enum {string} */
+            kind?: "CLASS" | "PRACTICAL" | "EXAM" | "EVENT";
+            course?: string;
+            /** Format: uuid */
+            sectionId?: string;
+            /** Format: int32 */
+            attendees?: number;
         };
         WorkspaceSubmission: {
             /** Format: uuid */
@@ -1320,6 +1628,7 @@ export interface components {
             startAt?: string;
             /** Format: date-time */
             endAt?: string;
+            booking?: components["schemas"]["BookingDetails"];
         };
         Outcome: {
             /** Format: uuid */
@@ -1403,6 +1712,34 @@ export interface components {
             homeCampusId?: string;
             /** Format: date-time */
             validUntil?: string;
+        };
+        ImportRequest: {
+            rows?: components["schemas"]["ImportRow"][];
+            confirmHeads?: boolean;
+        };
+        ImportRow: {
+            collegeId?: string;
+            fullName?: string;
+            email?: string;
+            role?: string;
+            campus?: string;
+            department?: string;
+            programme?: string;
+            branch?: string;
+            batch?: string;
+            section?: string;
+        };
+        ImportResult: {
+            issues?: components["schemas"]["RowIssue"][];
+            /** Format: uuid */
+            batchId?: string;
+            /** Format: int32 */
+            accepted?: number;
+        };
+        RowIssue: {
+            /** Format: int32 */
+            row?: number;
+            reason?: string;
         };
         GrantEdit: {
             /** Format: uuid */
@@ -1571,6 +1908,64 @@ export interface components {
             name?: string;
             campusName?: string;
         };
+        Lesson: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            department?: string;
+            campus?: string;
+            zone?: string;
+            /** Format: uuid */
+            sectionId?: string;
+            section?: string;
+            /** Format: uuid */
+            facultyId?: string;
+            faculty?: string;
+            room?: string;
+            course?: string;
+            kind?: string;
+            /** Format: date-time */
+            startAt?: string;
+            /** Format: date-time */
+            endAt?: string;
+            disrupted?: boolean;
+            editable?: boolean;
+            attendance?: string;
+        };
+        TeachingDepartment: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            campusId?: string;
+            name?: string;
+            campus?: string;
+            zone?: string;
+        };
+        Week: {
+            departments?: components["schemas"]["TeachingDepartment"][];
+            lessons?: components["schemas"]["Lesson"][];
+        };
+        TeachingOption: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        TeachingOptions: {
+            sections?: components["schemas"]["TeachingOption"][];
+            faculty?: components["schemas"]["TeachingOption"][];
+            rooms?: components["schemas"]["TeachingOption"][];
+            subjects?: components["schemas"]["TeachingSubject"][];
+        };
+        TeachingSubject: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            sectionId?: string;
+            /** Format: uuid */
+            facultyId?: string;
+            title?: string;
+        };
         Template: {
             /** Format: uuid */
             id?: string;
@@ -1581,6 +1976,32 @@ export interface components {
             number?: number;
             bookingOnly?: boolean;
             reviewSteps?: string[];
+        };
+        Subject: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            departmentId?: string;
+            department?: string;
+            section?: string;
+            academicYear?: string;
+            /** Format: int32 */
+            semester?: number;
+            code?: string;
+            title?: string;
+            /** Format: uuid */
+            facultyId?: string;
+            faculty?: string;
+            /** Format: int32 */
+            revision?: number;
+            editable?: boolean;
+            teaching?: boolean;
+            office?: string;
+            officeHours?: string;
+        };
+        SubjectDirectory: {
+            departments?: components["schemas"]["TeachingDepartment"][];
+            subjects?: components["schemas"]["Subject"][];
         };
         SearchHit: {
             /** Format: uuid */
@@ -1631,6 +2052,8 @@ export interface components {
             request?: components["schemas"]["RequestItem"];
             purpose?: string;
             timeline?: components["schemas"]["WorkspaceEvent"][];
+            booking?: components["schemas"]["BookingDetails"];
+            sectionLabel?: string;
         };
         WorkspaceEvent: {
             /** Format: uuid */
@@ -1676,6 +2099,13 @@ export interface components {
             version?: number;
             /** Format: date-time */
             dueAt?: string;
+            bookingKind?: string;
+            course?: string;
+            sectionLabel?: string;
+            /** Format: int32 */
+            attendees?: number;
+            /** Format: int64 */
+            capacity?: number;
         };
         Ticket: {
             /** Format: uuid */
@@ -1734,6 +2164,24 @@ export interface components {
             /** Format: date-time */
             endAt?: string;
             state?: string;
+        };
+        SectionOption: {
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+        };
+        AttendanceTotal: {
+            /** Format: uuid */
+            id?: string;
+            code?: string;
+            title?: string;
+            academicYear?: string;
+            /** Format: int32 */
+            semester?: number;
+            /** Format: int32 */
+            attended?: number;
+            /** Format: int32 */
+            conducted?: number;
         };
         Analytics: {
             activity?: components["schemas"]["Day"][];
@@ -1800,6 +2248,19 @@ export interface components {
             campusId?: string;
             ianaZone?: string;
         };
+        ImportStatus: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            batchId?: string;
+            collegeId?: string;
+            fullName?: string;
+            roleCode?: string;
+            email?: string;
+            status?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
         AcademicPlan: {
             settings?: components["schemas"]["DepartmentSettings"];
             units?: components["schemas"]["AcademicUnit"][];
@@ -1838,6 +2299,58 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    attendanceRegister: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Register"];
+                };
+            };
+        };
+    };
+    recordAttendance: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Register"];
+                };
+            };
+        };
+    };
     profile: {
         parameters: {
             query?: never;
@@ -1882,6 +2395,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Profile"];
+                };
+            };
+        };
+    };
+    ownDetails: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CollegeProfile"];
+                };
+            };
+        };
+    };
+    saveOwnDetails: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalDetails"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CollegeProfile"];
                 };
             };
         };
@@ -2506,6 +3067,158 @@ export interface operations {
             };
         };
     };
+    teachingWeek: {
+        parameters: {
+            query: {
+                start: string;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Week"];
+                };
+            };
+        };
+    };
+    publishLessons: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionEdit"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": number;
+                };
+            };
+        };
+    };
+    cancelLessons: {
+        parameters: {
+            query?: {
+                remaining?: boolean;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": number;
+                };
+            };
+        };
+    };
+    subjects: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubjectDirectory"];
+                };
+            };
+        };
+    };
+    allocateSubject: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubjectAllocation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    changeSubject: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubjectChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     resource: {
         parameters: {
             query?: never;
@@ -2993,6 +3706,80 @@ export interface operations {
             };
         };
     };
+    importHistory: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportStatus"][];
+                };
+            };
+        };
+    };
+    confirmImport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
+    previewImport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
     grant: {
         parameters: {
             query?: never;
@@ -3294,6 +4081,30 @@ export interface operations {
             };
         };
     };
+    teachingOptions: {
+        parameters: {
+            query: {
+                departmentId: string;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TeachingOptions"];
+                };
+            };
+        };
+    };
     templates: {
         parameters: {
             query?: never;
@@ -3312,6 +4123,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Template"][];
+                };
+            };
+        };
+    };
+    roster: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
                 };
             };
         };
@@ -3506,6 +4341,30 @@ export interface operations {
             };
         };
     };
+    bookingSections: {
+        parameters: {
+            query: {
+                resourceId: string;
+            };
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SectionOption"][];
+                };
+            };
+        };
+    };
     audit: {
         parameters: {
             query?: {
@@ -3526,6 +4385,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["WorkspaceEvent"][];
+                };
+            };
+        };
+    };
+    attendanceTotals: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AttendanceTotal"][];
                 };
             };
         };
@@ -3678,6 +4559,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AcademicPlan"];
+                };
+            };
+        };
+    };
+    cancelImport: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Institution-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };

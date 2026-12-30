@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { createHmac, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
+import { signIn } from './localIdentity'
 import { execFileSync } from 'node:child_process'
 
 test.skip(process.env.CAMPUSOS_TEST_ADMIN !== '1', 'Uses temporary local PostgreSQL fixtures')
@@ -8,12 +9,6 @@ const adminUser = 'a4000000-0000-4000-8000-000000000005'
 function sql(statement:string) {
   return execFileSync('docker',['compose','exec','-T','db','psql','-XAt','-U','postgres','-d','campusos','-v','ON_ERROR_STOP=1'],
     {cwd:'..',input:'set search_path=campusos,pg_catalog;\n'+statement,encoding:'utf8'}).trim().split(/\r?\n/).at(-1)
-}
-function otp(key:string,now:number) {
-  const counter=Buffer.alloc(8)
-  counter.writeBigInt64BE(BigInt(Math.floor(now/30000)))
-  const digest=createHmac('sha1',key).update(counter).digest()
-  return ((digest.readUInt32BE(digest[19]&15)&0x7fffffff)%1000000).toString().padStart(6,'0')
 }
 
 test('MFA admin manages units, memberships and grants with live campus and delegation limits',async({page})=>{
@@ -26,14 +21,7 @@ test('MFA admin manages units, memberships and grants with live campus and deleg
     select '${institutionGrant}','${tenant}','${actor}',id,code,now() from roles where code='INSTITUTION_ADMIN';
     commit;`)
   try {
-    await page.goto('/api/login/start/keycloak')
-    await page.locator('#username').fill('local-admin')
-    await page.locator('#password').fill(process.env.CAMPUSOS_ADMIN_PASSWORD!)
-    await page.locator('#kc-login').click()
-    const clock=await page.request.get('/api/v1/environment')
-    await page.locator('#otp').fill(otp(process.env.CAMPUSOS_ADMIN_OTP!,Date.parse(clock.headers().date)))
-    await page.locator('#kc-login').click()
-    await page.getByLabel('Active institution').selectOption(tenant)
+    await signIn(page,tenant,true)
     await page.getByRole('link',{name:'Administration',exact:true}).click()
     const csrf=(await (await page.request.get('/api/v1/csrf')).json()).token
     const headers={'X-Institution-Id':tenant,'X-CSRF-TOKEN':csrf}

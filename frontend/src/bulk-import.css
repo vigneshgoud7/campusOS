@@ -1,0 +1,9 @@
+.bulk-import { display:grid; gap:16px; max-width:780px; overflow-wrap:anywhere }
+.bulk-import section { display:grid; justify-items:start; gap:12px; min-width:0; padding:18px; border:1px solid var(--line); border-radius:12px }
+.bulk-import section > * { max-width:100%; min-width:0 }
+.bulk-import h4,.bulk-import p { margin:0 }
+.bulk-import p { font-size:.88rem; line-height:1.5 }
+.bulk-import .directory { width:100% }
+.bulk-import .directory li { flex-wrap:wrap; gap:8px }
+.bulk-import input[type=file] { max-width:100%; height:auto }
+.bulk-import label { width:100% }

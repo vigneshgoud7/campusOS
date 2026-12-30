@@ -11,9 +11,9 @@ type Props = {tenant:string; csrf:string; directory:Model['Directory']}
 const api = createClient<paths>()
 const levels: Level[] = ['PROGRAMME','BRANCH','BATCH','SECTION']
 const labels = {PROGRAMME:'Programme', BRANCH:'Branch', BATCH:'Batch', SECTION:'Section'}
-const tasks = ['Programmes','Student assignments','Department settings','Booking policies'] as const
+const tasks = ['Programmes','Student enrolment','Department settings','Booking policies'] as const
 type Task = typeof tasks[number]
-const icons: Record<Task,IconName> = {'Programmes':'workflows','Student assignments':'administration','Department settings':'settings','Booking policies':'calendar'}
+const icons: Record<Task,IconName> = {'Programmes':'workflows','Student enrolment':'administration','Department settings':'settings','Booking policies':'calendar'}
 const plural = {PROGRAMME:'Programmes',BRANCH:'Branches',BATCH:'Batches',SECTION:'Sections'}
 const examples = {PROGRAMME:'B.Tech',BRANCH:'Computer Science',BATCH:'2026–2030',SECTION:'A'}
 const field = (data: FormData, name:string) => String(data.get(name) ?? '').trim()
@@ -192,19 +192,19 @@ function Department({tenant,csrf,directory,department}:Props & {department:strin
       <label><input type="checkbox" name="active" defaultChecked={settings?.active}/> Accept new workspace requests</label>
       <button>Save department settings</button>
     </fieldset></form>}
-    {task==='Student assignments' && <>
+    {task==='Student enrolment' && <>
     {!units.some(u=>u.kind==='SECTION') && <p>Add a section under Programmes before assigning students.</p>}
     {!people('STUDENT').length && <p>Use Role grants to assign students to this department.</p>}
     <form onSubmit={event=>{
       event.preventDefault()
       const sectionId = field(new FormData(event.currentTarget),'section') || undefined
-      void save(()=>api.POST('/api/v1/admin/academics/{department}/enrolments',{params,headers,body:{studentId:student,sectionId}}),'Student assignment saved.')
-    }}><fieldset disabled={busy}><legend>Student assignment</legend>
+      void save(()=>api.POST('/api/v1/admin/academics/{department}/enrolments',{params,headers,body:{studentId:student,sectionId}}),'Student enrolment saved.')
+    }}><fieldset disabled={busy}><legend>Student enrolment</legend>
       <label>Department student<select required value={student} onChange={e=>setStudent(e.target.value)}>
         <option value="">Choose student</option>{memberOptions('STUDENT')}</select></label>
       <label>Assigned section<select key={student} name="section" defaultValue={enrolment?.sectionId ?? ''}>
         <option value="">No section</option>{units.filter(u=>u.kind==='SECTION').map(u=><option key={u.id} value={u.id}>{path(u)}</option>)}
-      </select></label><button>Save student assignment</button>
+      </select></label><button>Save student enrolment</button>
     </fieldset></form>
     <ul className="directory">{plan.enrolments?.map(e=>{
       const section = units.find(u=>u.id===e.sectionId)

@@ -26,7 +26,7 @@ class LoginSecurity {
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .redirectUri(origin + "/api/login/callback/keycloak")
-                .scope("openid", "profile")
+                .scope("openid", "profile", "email")
                 .issuerUri(issuer)
                 .authorizationUri(issuer + "/protocol/openid-connect/auth")
                 .tokenUri(internal + "/protocol/openid-connect/token")

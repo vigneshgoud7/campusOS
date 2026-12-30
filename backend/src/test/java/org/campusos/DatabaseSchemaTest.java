@@ -42,7 +42,7 @@ class DatabaseSchemaTest {
             admin.commit();
         }
         flyway = config.target("latest").load();
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(11);
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(16);
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
@@ -241,14 +241,14 @@ class DatabaseSchemaTest {
             assertThat(value(db, """
                     select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
                     where n.nspname=current_schema() and c.relkind='r' and c.relname <> 'flyway_schema_history'
-                    """)).isEqualTo("42");
+                    """)).isEqualTo("50");
             assertThat(value(db, """
                     select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
                     where n.nspname=current_schema() and c.relrowsecurity and c.relforcerowsecurity
                       and c.relowner <> current_user::regrole and exists
                       (select from pg_policy p where p.polrelid=c.oid and p.polqual is not null
                        and (c.relname='institutions' or p.polwithcheck is not null))
-                    """)).isEqualTo("36");
+                    """)).isEqualTo("44");
             assertThat(value(db, "select rolsuper or rolbypassrls from pg_roles where rolname=current_user")).isEqualTo("f");
             assertThat(value(db, "select count(*) from institutions")).isEqualTo("0");
             expectFailure(db, "42501", "select count(*) from users");
@@ -281,6 +281,30 @@ class DatabaseSchemaTest {
                     alderInstitution, birchCampus);
             db.rollback();
             assertThat(value(db, "select count(*) from institutions")).isEqualTo("0");
+        }
+    }
+
+    @Test
+    void privateProfileRequiresBothCollegeAndOwner() throws SQLException {
+        try (var db=runtime()) {
+            context(db,alderInstitution);
+            UUID member=lab(db).member();
+            String insert="""
+                    insert into personal_profiles(tenant_id,member_id,preferred_name,contact_email,phone,interests)
+                    values (?,?,'Learner','','','') returning member_id
+                    """;
+            expectFailure(db,"42501",insert,alderInstitution,member);
+            String bind="select set_config('campusos.profile_member',?,true)";
+            value(db,bind,member.toString());
+            assertThat(id(db,insert,alderInstitution,member)).isEqualTo(member);
+            assertThat(value(db,"select preferred_name from personal_profiles")).isEqualTo("Learner");
+            value(db,bind,UUID.randomUUID().toString());
+            assertThat(value(db,"select count(*) from personal_profiles")).isEqualTo("0");
+            assertThat(value(db,"with u as (update personal_profiles set phone='' returning member_id) select count(*) from u")).isEqualTo("0");
+            value(db,bind,member.toString());
+            context(db,birchInstitution);
+            assertThat(value(db,"select count(*) from personal_profiles")).isEqualTo("0");
+            db.rollback();
         }
     }
 

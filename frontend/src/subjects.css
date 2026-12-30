@@ -1,0 +1,11 @@
+.subject-row, .subject-tools, .subject-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+}
+.subject-row, .subject-tools { justify-content:space-between; padding:18px; overflow-wrap:anywhere }
+.subject-tools input[type=search] { width:min(100%,360px) }
+.subject-row + .subject-row { border-top:1px solid var(--line) }
+.subject-row small { display:block; margin-top:5px; color:var(--muted) }
+.subject-actions { gap:6px }
